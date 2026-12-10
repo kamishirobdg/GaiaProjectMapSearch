@@ -38,7 +38,10 @@ export function evaluatePlacement(templateId: string, placement: any[], hard?: a
     const extracted = extractForEval(lm as any, { ...DEFAULT_MAP_HARD, ...(hard ?? {}) } as any);
     // 種族優遇の上位 K（eval_v10）。条件に無ければテンプレートの人数＋2（基本版は 4 人）
     const prefTopK = (templateId.startsWith("3p") ? 3 : 4) + 2;
-    const r = evaluateSoft(extracted, { ...DEFAULT_MAP_SOFT, factionPrefTopK: prefTopK, ...(soft ?? {}) } as any);
+    // 条件の soft があるときは端の罰点を既定で埋めない。検索キーは 0 のとき wRimGap を省く（互換の鉄則）ので、
+    // 埋めると「罰点 0」の条件が 0.5 で評価されていた（見直し M3。Map タブの復元も欠けていれば 0）
+    const base = soft ? { ...DEFAULT_MAP_SOFT, wRimGap: 0 } : DEFAULT_MAP_SOFT;
+    const r = evaluateSoft(extracted, { ...base, factionPrefTopK: prefTopK, ...(soft ?? {}) } as any);
     return { score: r.score, breakdown: r.breakdown, reevaluated: true };
   } catch {
     return null;

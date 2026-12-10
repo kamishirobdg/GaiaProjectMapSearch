@@ -30,7 +30,7 @@ describe("mapEvaluate（保存済み候補をいまの評価で評価し直す�
     const c = candidate({ byColor: { red: 1 } });
     const ev = evaluationOfCandidate(c, profile("eval_v8"), TID, cache);
     expect(ev.reevaluated).toBe(true);
-    const direct = evaluatePlacement(TID, placement)!;
+    const direct = evaluatePlacement(TID, placement, {}, {})!;
     expect(ev.score).toBeCloseTo(direct.score, 9);
     const mv = mapValueByFaction(ev.breakdown);
     expect(mv.terrans).toBeGreaterThan(0);
@@ -45,6 +45,15 @@ describe("mapEvaluate（保存済み候補をいまの評価で評価し直す�
     const b = evaluationOfCandidate(candidate(null), profile("eval_v8", { wRimGap: 0 }), TID, new Map());
     expect(a.reevaluated && b.reevaluated).toBe(true);
     expect(a.score).not.toBeCloseTo(b.score, 6);
+  });
+
+  it("端の罰点を省いた条件（検索キーは 0 のとき省く）は 0 で評価し直す。条件が無いときだけ既定 0.5（見直し M3）", () => {
+    const omitted = evaluationOfCandidate(candidate(null), profile("eval_v8", { wImbalance: 100 }), TID, new Map());
+    const zero = evaluatePlacement(TID, placement, {}, { wImbalance: 100, wRimGap: 0 })!;
+    expect(omitted.score).toBeCloseTo(zero.score, 9);
+    const noCond = evaluatePlacement(TID, placement)!;
+    const half = evaluatePlacement(TID, placement, {}, { wRimGap: 0.5 })!;
+    expect(noCond.score).toBeCloseTo(half.score, 9);
   });
 
   it("配置だけの行（順位表・保存した組）も同じ関数で評価できる。壊れた入力は null", () => {
