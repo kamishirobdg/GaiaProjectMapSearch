@@ -803,7 +803,7 @@ export default function PairView() {
       const fixed = selectableSetups.find((r) => r.id === pairSetupId);
       if (fixed) return setupSettingsOf(fixed);
     } else {
-      const base: any = (activeSearchProfile?.setup?.params as any)?.setup ?? null;
+      const base = (activeSearchProfile?.setup?.params as { setup?: { playerCount?: number; mode?: string } } | null | undefined)?.setup ?? null;
       if (base) return { players: Number(base.playerCount ?? 4), lf: base.mode === "lostFleet" };
     }
     return { players, lf: expansion === "lostFleet" };
