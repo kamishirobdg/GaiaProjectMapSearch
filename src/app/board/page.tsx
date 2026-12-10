@@ -1937,9 +1937,11 @@ refreshProfiles();
       if (selectedPlacement && Array.isArray(selectedPlacement) && selectedPlacement.length > 0) {
         return { ok: true as const, placement: selectedPlacement as any[] };
       }
+      // 検索と同じ「数値の種」で作る（2026-12-10）。文字列のまま渡すと hashSeed を通って別の盤面になり、
+      // 選択が外れたときに盤面とシードの内訳表・共有 URL が食い違っていた。固定シードの検索の 1 件目とも一致する。
       const made = makeSearchPlacementFromSeed({
         templateId,
-        seed,
+        seed: parseSeedStart(seed),
         ...(isBase ? { placementMethod } : {}),
       });
       return { ok: true as const, placement: made.placement as any[] };
