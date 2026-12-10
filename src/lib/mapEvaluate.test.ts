@@ -56,6 +56,24 @@ describe("mapEvaluate（保存済み候補をいまの評価で評価し直す�
     expect(noCond.score).toBeCloseTo(half.score, 9);
   });
 
+  it("旧版の条件だけ oldVersion。いまの版の軽い保存（内訳なし）は評価し直しても oldVersion にしない（見直し P14）", () => {
+    const old = evaluationOfCandidate(candidate(null), profile("eval_v8"), TID, new Map());
+    const cur = evaluationOfCandidate(candidate(null), profile(EVAL_VERSION), TID, new Map());
+    expect(old.reevaluated && cur.reevaluated).toBe(true);
+    expect(old.oldVersion).toBe(true);
+    expect(cur.oldVersion).toBe(false);
+  });
+
+  it("キャッシュの鍵に条件（検索キー）が入る（見直し P12）", () => {
+    const cache: MapEvalCache = new Map();
+    const p1 = profile("eval_v8", { wRimGap: 0.5 });
+    const p2 = { ...profile("eval_v8", { wRimGap: 0 }), searchKey: "k2" };
+    const a = evaluationOfCandidate(candidate(null), p1, TID, cache);
+    const b = evaluationOfCandidate(candidate(null), p2, TID, cache);
+    expect(cache.size).toBe(2);
+    expect(a.score).not.toBeCloseTo(b.score, 6);
+  });
+
   it("配置だけの行（順位表・保存した組）も同じ関数で評価できる。壊れた入力は null", () => {
     const ev = evaluationOfPlacement(TID, placement, hash, undefined, new Map());
     expect(ev?.reevaluated).toBe(true);

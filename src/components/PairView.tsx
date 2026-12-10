@@ -480,7 +480,7 @@ type PairRow = {
 };
 
 /** 候補のマップ（条件プロファイルの evalVersion が古ければ、いまのコードで評価し直した値に差し替えたもの） */
-type EvaluatedCandidate = PersistedCandidate & { reevaluated?: boolean };
+type EvaluatedCandidate = PersistedCandidate & { reevaluated?: boolean; oldVersion?: boolean };
 
 const linkStyle: React.CSSProperties = { fontSize: 11, padding: "2px 8px", border: "1px solid #ccc", borderRadius: 6, background: "white", textDecoration: "none", color: "#333" };
 const th: React.CSSProperties = { border: "1px solid #eee", padding: "3px 6px", background: "#f7f7f7", fontWeight: 700, whiteSpace: "nowrap", fontSize: 12 };
@@ -786,7 +786,7 @@ export default function PairView() {
       selectableMapsRaw.map((c) => {
         const ev = evaluationOfCandidate(c, profilesBySearchKey[c.searchKey], templateIdBySearchKey[c.searchKey] ?? "", evalCacheRef.current);
         if (!ev.reevaluated) return c;
-        return { ...c, score: ev.score, evaluation: { ...((c as any).evaluation ?? {}), total: ev.score, breakdown: ev.breakdown }, reevaluated: true };
+        return { ...c, score: ev.score, evaluation: { ...((c as any).evaluation ?? {}), total: ev.score, breakdown: ev.breakdown }, reevaluated: true, oldVersion: !!ev.oldVersion };
       }),
     [selectableMapsRaw, profilesBySearchKey, templateIdBySearchKey]
   );
@@ -998,7 +998,7 @@ export default function PairView() {
     (r: PairRow): MapEvaluation | null => {
       if (r.map) {
         const bd = (r.map as any)?.evaluation?.breakdown ?? null;
-        if (bd) return { score: Number(r.map.score ?? 0), breakdown: bd, reevaluated: !!(r.map as EvaluatedCandidate).reevaluated };
+        if (bd) return { score: Number(r.map.score ?? 0), breakdown: bd, reevaluated: !!(r.map as EvaluatedCandidate).reevaluated, oldVersion: !!(r.map as EvaluatedCandidate).oldVersion };
       }
       if (!r.tid || r.mapPlacement.length === 0) return null;
       const hash = r.mapHash || computePlacementHash(r.mapPlacement as any);
@@ -1074,7 +1074,8 @@ export default function PairView() {
       rows: totalRowsOf(mapScores, setupScores, scoreBlend, selectedRow.lf, lang),
       setupTitles: shipInteractionTitles(si, si ? shipTileValuesByShip(setupResult, evalWeights) : {}, lang),
       hasBreakdown: !!bd,
-      reevaluated: !!ev?.reevaluated,
+      // 「評価し直した」注記は旧版の条件のときだけ（いまの版の軽い保存の候補にも出ていた。見直し P14）
+      reevaluated: !!ev?.oldVersion,
     };
   }, [selectedRow, mapEvalOfRow, evalWeights, scoreBlend, lang, sharedTopK]);
 

@@ -11,6 +11,7 @@ import { type FactionScores } from "@/gaia/eval/factionEval";
 import { factionsForMode, type FactionId } from "@/gaia/eval/factionWeights";
 import { shipFactorOf, type ShipInteraction } from "@/gaia/eval/shipInteraction";
 import { SHIP_LABEL, type ShipId } from "@/gaia/setup/types";
+import { EVAL_VERSION } from "@/app/board/persistence";
 import {
   blendScores,
   isDefaultScoreBlend,
@@ -31,7 +32,7 @@ const UI = {
     setupScore: "Setup",
     total: "合計",
     noBreakdown: "このマップは評価の内訳を持っていないため Map ぶんが 0 になる（古い候補。Map タブで検索し直すと付く）",
-    reevaluated: "Map の値は保存された候補をいまの評価（eval_v10）で評価し直したもの（Map タブで開いた値と同じ基準）",
+    reevaluated: `Map の値は保存された候補をいまの評価（${EVAL_VERSION}）で評価し直したもの（Map タブで開いた値と同じ基準）`,
     footnote: "Map ぶんは Map タブの内訳表のその種族の行の合計（船接触・船星系込み）。Setup ぶんは評価指数を掛けた種族スコアで、LF では船に乗るタイルの値をその種族の船接触の比で再配分した値（Setup タブの総合と数点の差）。点線の付いた Setup の値にカーソルを合わせると、船ごとの船接触と加点が出る。",
     blendTitle: "合算比",
     blendNote: "合計 ＝ Map × 倍率 ＋ Setup × 倍率。基準 1・2 の採点、種族優遇の掛け先、「合計の上位」にも同じ比が効く",
@@ -45,7 +46,7 @@ const UI = {
     setupScore: "Setup",
     total: "Total",
     noBreakdown: "This map has no stored evaluation breakdown, so its map score is 0 (older candidate).",
-    reevaluated: "Map values are the stored candidate re-evaluated with the current evaluation (eval_v10), the same basis as the Map tab",
+    reevaluated: `Map values are the stored candidate re-evaluated with the current evaluation (${EVAL_VERSION}), the same basis as the Map tab`,
     footnote: "The map part is that faction's row total in Map's breakdown (ship contact and ship systems included). The setup part is the weighted faction score; in LF the values of tiles on ships are redistributed by the faction's ship-contact ratio (a few points off the Setup tab total). Hover a dotted Setup value for the per-ship contact and bonus.",
     blendTitle: "Blend",
     blendNote: "Total = Map × weight + Setup × weight. Criteria 1 / 2, the faction preference and the top-by-total line use the same ratio",
