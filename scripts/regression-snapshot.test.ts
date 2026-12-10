@@ -56,5 +56,6 @@ describe("regression snapshot", () => {
     // Two runs must produce a byte-identical file, otherwise the baseline
     // churns on every regeneration and stops being a useful diff.
     expect(serializeSnapshot(buildSnapshot())).toBe(serializeSnapshot(built));
-  });
+    // 盤面を全件作り直すので 3〜7 秒かかり、既定の 5 秒をまたいで落ちることがあった（2026-12-10）
+  }, 30000);
 });
