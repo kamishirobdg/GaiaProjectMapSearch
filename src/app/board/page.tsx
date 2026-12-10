@@ -393,7 +393,11 @@ React.useEffect(() => {
     } catch {}
   }, []);
 
+  // 共有リンク・「Mapで開く」で復元した盤面（?h=）。検索結果を選ぶ・テンプレートを切り替える・検索が結果を出すと外す
+  // （残すと盤面だけ共有の盤面のまま、内訳表や選択が別の盤面を指していた。見直し M4）
+  const [placementOverride, setPlacementOverride] = React.useState<any[] | null>(null);
   const resetResultsForTemplateChange = React.useCallback(() => {
+    setPlacementOverride(null);
     setSelectedPlacement(null);
     setSelectedSeedLabel(null);
     lastShownResultRef.current = null; // テンプレ切替では表示フォールバックもクリア
@@ -1325,7 +1329,6 @@ return (savedProfiles ?? []).filter((p) => {
   const urlTemplateRef = React.useRef<string | null>(null);
 
   
-  const [placementOverride, setPlacementOverride] = React.useState<any[] | null>(null);
 const [activeResults, setActiveResults] = React.useState<RankedResult[]>([]);
   const [usedResults, setUsedResults] = React.useState<RankedResult[]>([]);
   const [resultsMode, setResultsMode] = React.useState<"active" | "used">("active");
@@ -2479,6 +2482,7 @@ async function handleGenerateRank() {
       setProgressBest(mappedFinal.length > 0 ? mappedFinal[0].score : null);
 
       if (shown && mappedFinal.length > 0) {
+        setPlacementOverride(null);
         setSelectedPlacement(mappedFinal[0].placement ?? null);
         setSelectedSeedLabel(String(mappedFinal[0].seed));
         setSeed(String(mappedFinal[0].seed));
@@ -2562,6 +2566,7 @@ async function handleGenerateRank() {
 
   if (final && merged.active.length > 0) {
     const top = merged.active[0];
+    setPlacementOverride(null);
     setSelectedPlacement(top.placement ?? null);
     setSelectedSeedLabel(String(top.seed));
     setSeed(String(top.seed));
