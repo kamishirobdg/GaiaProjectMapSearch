@@ -749,6 +749,11 @@ export async function upsertProfileToDb(searchKey: string, patch: Partial<Persis
       resolve(null);
       return;
     }
+    // 書き込みの確定は tx.oncomplete で返し、中断（容量超過など、要求のエラーを伴わないもの）は onabort で失敗にする。
+    // put の onsuccess で返すと、その後に tx が中断されても成功扱い、要求が無いまま中断すると Promise が終わらなかった（見直し M13）
+    let next: PersistedProfile | null = null;
+    tx.oncomplete = () => resolve(next);
+    tx.onabort = () => reject(tx.error ?? new Error("upsertProfileToDb: transaction aborted"));
     const store = tx.objectStore(STORE_PROFILES);
     const getReq = store.get(searchKey);
     getReq.onerror = () => reject(getReq.error);
@@ -771,7 +776,7 @@ export async function upsertProfileToDb(searchKey: string, patch: Partial<Persis
           updatedAt: now,
         } as PersistedProfile);
 
-      const next: PersistedProfile = {
+      next = {
         ...base,
         ...patch,
         searchKey,
@@ -781,7 +786,6 @@ export async function upsertProfileToDb(searchKey: string, patch: Partial<Persis
 
       const putReq = store.put(next as any);
       putReq.onerror = () => reject(putReq.error);
-      putReq.onsuccess = () => resolve(next);
     };
   });
 }
