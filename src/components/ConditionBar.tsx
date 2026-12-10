@@ -20,6 +20,7 @@ import {
   colorValueOfFactionPref,
   createSearchProfile,
   DEFAULT_PROFILE_NAME,
+  mapPrefIsStale,
   PREF_COLORS,
   PREF_EXTRA_COLORS,
   useSearchProfiles,
@@ -31,8 +32,8 @@ import { factionsForMode, type FactionDef } from "@/gaia/eval/factionWeights";
 import { COLOR_PREF_MAX, COLOR_PREF_MIN } from "@/gaia/eval/setupWeights";
 import { EXTRA_INPUT_BG, EXTRA_LABEL_JA, PLANET_INPUT_BG, PLANET_LABEL_JA, type PlanetTypeKey } from "@/app/board/BreakdownTable";
 import { SharedHelp } from "@/components/FactionEvalPanel";
-import { TOP_K_MAX, TOP_K_MIN } from "@/gaia/eval/factionEval";
-import { writeSharedTopK } from "@/lib/sharedSettings";
+import { TOP_K_MAX, TOP_K_MIN, topKOf } from "@/gaia/eval/factionEval";
+import { readSharedPlayers, writeSharedTopK } from "@/lib/sharedSettings";
 import { useSharedTopK } from "@/lib/useSharedTopK";
 
 type Lang = "ja" | "en";
@@ -73,6 +74,7 @@ const UI = {
     tipMatch: "この画面の条件はプロファイルに登録した条件と同じ",
     tipDiff: "この画面の条件はプロファイルに登録した条件と違う（登録し直すか、登録した条件を適用する）",
     tipNone: "このプロファイルにはまだこの側の条件が登録されていない（検索を実行すると登録される）",
+    tipStale: "Map の条件は登録したときの種族優遇・上位 K のまま（Map タブで検索し直すと更新される）",
   },
   en: {
     title: "Search profile",
@@ -108,6 +110,7 @@ const UI = {
     tipMatch: "This page's conditions equal the ones registered in the profile",
     tipDiff: "This page's conditions differ from the registered ones (re-register, or apply the registered ones)",
     tipNone: "This side has no registered conditions yet (running a search registers them)",
+    tipStale: "The Map conditions still use the faction preference / top K from when they were registered (search again on the Map tab to update)",
   },
 } as const;
 
@@ -291,10 +294,14 @@ export default function ConditionBar({
   const prefDefs = React.useMemo(() => factionsForMode(true), []);
   const prefChips = prefDefs.filter((f) => pref[f.id]).map((f) => ({ f, v: pref[f.id] }));
 
-  const mapStatus: Status = !active ? "noProfile" : !active.map ? "none" : page === "map" && currentMap ? (currentMap.searchKey === active.map.searchKey ? "match" : "diff") : "bound";
+  // Map 以外の画面では、登録した Map の条件の優遇・上位 K がいまの値と違えば「差分あり」（見直し P5）
+  const mapStale =
+    page !== "map" && !!active?.map && mapPrefIsStale(active.map, active.factionPref ?? {}, (tid) => topKOf(tid.startsWith("3p") ? 3 : tid.startsWith("4p") ? 4 : (readSharedPlayers() ?? 4), sharedTopK));
+  const mapStatus: Status = !active ? "noProfile" : !active.map ? "none" : page === "map" && currentMap ? (currentMap.searchKey === active.map.searchKey ? "match" : "diff") : mapStale ? "diff" : "bound";
   const setupStatus: Status = !active ? "noProfile" : !active.setup ? "none" : page === "setup" && currentSetup ? (currentSetup.conditionKey === active.setup.conditionKey ? "match" : "diff") : "bound";
   const statusLabel = (s: Status) => (s === "match" ? t.stMatch : s === "diff" ? t.stDiff : s === "none" ? t.stNone : s === "bound" ? t.stBound : t.stNoProfile);
   const statusTip = (s: Status) => (s === "match" ? t.tipMatch : s === "diff" ? t.tipDiff : s === "none" ? t.tipNone : undefined);
+  const mapTip = mapStale ? t.tipStale : statusTip(mapStatus);
 
   const registerMap = React.useCallback(() => {
     if (!currentMap) return;
@@ -310,9 +317,10 @@ export default function ConditionBar({
     status: Status,
     desc: string | undefined,
     actions: React.ReactNode,
+    tip: string | undefined = statusTip(status),
   ) => (
     <span style={{ display: "inline-flex", gap: 4, alignItems: "center", flexWrap: "wrap" }}>
-      <span style={{ ...chip, ...statusStyle(status), fontWeight: 700 }} title={[statusTip(status), desc].filter(Boolean).join("\n")}>
+      <span style={{ ...chip, ...statusStyle(status), fontWeight: 700 }} title={[tip, desc].filter(Boolean).join("\n")}>
         <span>{label}</span>
         <span style={{ fontWeight: 400 }}>{statusLabel(status)}</span>
       </span>
@@ -441,6 +449,7 @@ export default function ConditionBar({
               {t.goMap}
             </Link>
           ),
+          mapTip,
         )}
         {sideBox(
           t.setup,

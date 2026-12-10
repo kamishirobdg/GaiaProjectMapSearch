@@ -40,6 +40,31 @@ export type SearchProfile = {
   setup?: SearchProfileSetup | null;
 };
 
+/**
+ * 登録した Map の条件の種族優遇・上位 K が、いまのプロファイルの優遇・共有の上位 K と食い違うか（見直し P5）。
+ * Map の検索キーは登録時の優遇（soft.factionPref / factionPrefTopK）を持つので、帯で優遇や K を変えると Pair の
+ * 「両方を探索」「連続探索」は古い優遇で Map を探し、Setup と採点だけいまの優遇で進む。Map 以外の画面の帯でこれを出す。
+ * topK は Map と同じく LF はテンプレートの人数、基本版は共有の人数から求めたもの（呼び出し側が topKOf で渡す）。
+ */
+export function mapPrefIsStale(map: SearchProfileMap, pref: Record<string, number>, topKFor: (templateId: string) => number): boolean {
+  let soft: { factionPref?: Record<string, number>; factionPrefTopK?: number } = {};
+  try {
+    soft = (JSON.parse(map.paramsRaw) as { soft?: typeof soft })?.soft ?? {};
+  } catch {
+    return false;
+  }
+  const norm = (o: Record<string, number> | undefined) =>
+    Object.keys(o ?? {})
+      .filter((k) => Number((o ?? {})[k]) !== 0)
+      .sort()
+      .map((k) => `${k}:${Number((o ?? {})[k])}`)
+      .join(",");
+  const want = norm(pref);
+  if (norm(soft.factionPref) !== want) return true;
+  if (want === "") return false;
+  return Number(soft.factionPrefTopK) !== topKFor(map.templateId);
+}
+
 export const LS_SEARCH_PROFILES = "gaia_search_profiles_v1";
 export const LS_SEARCH_PROFILE_ACTIVE = "gaia_search_profile_active_v1";
 const EVENT = "gaia-search-profiles";

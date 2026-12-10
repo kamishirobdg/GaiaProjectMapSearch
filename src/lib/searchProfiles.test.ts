@@ -4,6 +4,7 @@ import {
   factionPrefFromColorPref,
   colorValueOfFactionPref,
   factionsOfColor,
+  mapPrefIsStale,
   sanitizeFactionPref,
 } from "./searchProfiles";
 
@@ -30,5 +31,22 @@ describe("searchProfiles（種族優遇と色優遇の往復）", () => {
   it("sanitize は知らない種族・0・数でない値を落とす", () => {
     expect(sanitizeFactionPref({ terrans: 1, nope: 2, ivits: 0, xenos: "3", gleens: "x" })).toEqual({ terrans: 1, xenos: 3 });
     expect(sanitizeFactionPref(null)).toEqual({});
+  });
+});
+
+describe("mapPrefIsStale（Map の条件の優遇・上位 K の古さ。見直し P5）", () => {
+  const mapOf = (soft: object, templateId = "3p_lostFleet") => ({ searchKey: "k", templateId, paramsRaw: JSON.stringify({ templateId, soft }) });
+  const k5 = () => 5;
+  it("優遇なし同士は古くない", () => {
+    expect(mapPrefIsStale(mapOf({ wRimGap: 0.5 }), {}, k5)).toBe(false);
+  });
+  it("優遇と上位 K が同じなら古くない（キーの順は問わない）", () => {
+    expect(mapPrefIsStale(mapOf({ wFactionPref: 50, factionPref: { ivits: 1, terrans: 2 }, factionPrefTopK: 5 }), { terrans: 2, ivits: 1 }, k5)).toBe(false);
+  });
+  it("優遇を足した・変えた・消した・上位 K を変えたら古い", () => {
+    expect(mapPrefIsStale(mapOf({}), { terrans: 1 }, k5)).toBe(true);
+    expect(mapPrefIsStale(mapOf({ factionPref: { terrans: 1 }, factionPrefTopK: 5 }), { terrans: 2 }, k5)).toBe(true);
+    expect(mapPrefIsStale(mapOf({ factionPref: { terrans: 1 }, factionPrefTopK: 5 }), {}, k5)).toBe(true);
+    expect(mapPrefIsStale(mapOf({ factionPref: { terrans: 1 }, factionPrefTopK: 5 }), { terrans: 1 }, () => 6)).toBe(true);
   });
 });
