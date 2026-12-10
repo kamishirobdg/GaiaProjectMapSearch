@@ -63,6 +63,7 @@ export function scorePairs(a: PairSearchArgs): PairOption[] {
       out.push({
         key: `b:${m.id}:${b.s.seed}`,
         mapId: m.id,
+        map: { candidate: m, templateId: a.templateIdBySearchKey[m.searchKey] ?? "" },
         mapTop: top?.detail ?? null,
         rec: { input: b.s.input, result: b.result, setupScores, criterion: a.criterion, score, trials: maps.length * built.length },
       });

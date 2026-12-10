@@ -50,6 +50,11 @@ export type PairOption = {
   key: string;
   /** 表示対象のマップ id（候補に無い場合は ""）。 */
   mapId: string;
+  /**
+   * 採点に使ったマップそのもの（「両方を探索」のとき。2026-12-10）。マップの選択肢は全バケツの上位 200 件を
+   * 盤面で重複除去したものなので、id で引き直すと圏外や別バケツと重複した盤面が見つからず、組からマップが消えていた。
+   */
+  map?: { candidate: PersistedCandidate; templateId: string };
   rec: Recommendation;
   mapTop: Array<{ id: FactionId; score: number }> | null;
 };

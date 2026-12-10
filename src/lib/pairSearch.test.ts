@@ -37,4 +37,11 @@ describe("pairSearch（両方を探索: 上位 K × L の総当たり）", () =>
     expect(res).toHaveLength(1);
     expect(res[0].key).toBe("b:a:21");
   });
+
+  it("組は採点に使ったマップとテンプレートを持つ（選択肢に無い盤面でも表示できるように）", () => {
+    const m = mapWith("a", {}, 1);
+    const res = scorePairs({ maps: [m], setups: [setup("31")], templateIdBySearchKey: TMAP, criterion: "topBalance", players: 4, lf: true, evalWeights: DEFAULT_SETUP_WEIGHTS, factionPref: {} });
+    expect(res[0].map?.candidate).toBe(m);
+    expect(res[0].map?.templateId).toBe("4p_lostFleet");
+  });
 });

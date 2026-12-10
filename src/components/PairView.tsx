@@ -878,8 +878,9 @@ export default function PairView() {
       });
     }
     for (const o of pairOptions) {
-      const m = selectableMaps.find((c) => c.id === o.mapId) ?? null;
-      const tid = m ? (templateIdBySearchKey[m.searchKey] ?? "") : "";
+      // 「両方を探索」の組は採点に使ったマップを持っている（選択肢から引き直すと消えることがある。2026-12-10）
+      const m = selectableMaps.find((c) => c.id === o.mapId) ?? o.map?.candidate ?? null;
+      const tid = m ? (templateIdBySearchKey[m.searchKey] ?? o.map?.templateId ?? "") : "";
       const hash = String(m?.placementHash ?? "");
       push({
         key: `p:${o.key}`,
