@@ -1804,7 +1804,11 @@ try {
         .slice()
         .sort((a, b) => Number(b.updatedAt ?? 0) - Number(a.updatedAt ?? 0))[0] ?? null;
 
-    const withParams = (savedProfiles ?? []).filter((p) => !!p.params);
+    // いまのテンプレート（共有の人数・拡張・盤面、または ?t=）の条件だけを候補にする。別テンプレートの条件を当てると
+    // 共有の人数・拡張・盤面まで書き換わり、4 人を選んで Map を開くと前回の 3 人に戻っていた（見直し M6、2026-12-10 ユーザー確定
+    // 「合う条件だけ適用」）。合う条件が無ければ自動適用しない（既定の条件のまま）
+    const tidOf = (p: PersistedProfile) => String((p.params as { templateId?: unknown } | null)?.templateId ?? p.templateId ?? "");
+    const withParams = (savedProfiles ?? []).filter((p) => !!p.params && tidOf(p) === templateId);
 
     let chosen: PersistedProfile | null = null;
 
@@ -1827,12 +1831,11 @@ try {
       chosen = pickLatest(withParams);
     }
 
-    if (!chosen) return;
-
     didAutoApplyRef.current = true;
+    if (!chosen) return;
     // ?t= で開かれたときはテンプレを触らせない（?t= が後勝ちで潰されるのを防ぐ）。
     applySavedProfile(chosen, { closePanel: false, keepTemplate: !!urlTemplateRef.current });
-  }, [savedProfiles, applySavedProfile]);
+  }, [savedProfiles, applySavedProfile, templateId]);
 
 
   React.useEffect(() => {
