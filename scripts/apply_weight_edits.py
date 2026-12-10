@@ -133,8 +133,10 @@ def parse_edits(text):
     return edits
 
 
-def apply_table(table, lf, items, dry_run):
-    """1つの CSV へまとめて反映する。戻り値は (変更セル数, 変更なし数)。"""
+def apply_table(table, lf, items):
+    """1つの CSV の行へまとめて反映する（書き込みはしない）。戻り値は (パス, 行, 変更セル数, 変更なし数)。
+    書き込みは main がすべての表の検証を終えてから行う（途中の表で失敗したとき、前の表だけ書かれて半端に残らないように。
+    2026-12-10、見直し S9）。"""
     spec = TABLES[table]
     if spec.get("lf_only") and not lf:
         sys.exit("%s は拡張版にしかありません（通常版に船は無い）" % spec["stem"])
@@ -191,9 +193,7 @@ def apply_table(table, lf, items, dry_run):
         rows[r][c] = str(value)
         changed += 1
 
-    if changed and not dry_run:
-        write_csv(path, rows)
-    return path, changed, same
+    return path, rows, changed, same
 
 
 def main():
@@ -221,9 +221,15 @@ def main():
             table = "tile_weights_ship"
         groups.setdefault((table, lf), []).append(e)
 
+    # まず全表を検証して反映後の行を作る（どこかで sys.exit したら何も書かない）
+    results = [apply_table(table, lf, items) for (table, lf), items in groups.items()]
+    if not dry_run:
+        for path, rows, changed, _ in results:
+            if changed:
+                write_csv(path, rows)
+
     total_changed, total_same = 0, 0
-    for (table, lf), items in groups.items():
-        path, changed, same = apply_table(table, lf, items, dry_run)
+    for path, _, changed, same in results:
         total_changed += changed
         total_same += same
         sys.stderr.write("%s: %d セル変更%s（既に同値 %d）\n"
