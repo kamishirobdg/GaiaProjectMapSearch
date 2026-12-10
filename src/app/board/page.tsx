@@ -229,7 +229,7 @@ const DEFAULT_CONDITIONS = {
   // 2026-07-31: 評価値の桁をゲームの得点と揃える（色ごとの評価値が100前後、
   // Map と Setup を足して200前後）。小数は評価側で丸めて消してある —— 星系だけは
   // 次元横断を0.5で数えるので、色ごとの合計を丸めている（evaluateSoft 参照）。
-  // wColorPref と wImbalance は「planetTypeTotals に掛ける係数」なので、
+  // wFactionPref と wImbalance は「種族・色ごとの合計に掛ける係数」なので、
   // ここのスケールを変えても触らない（totals が変われば寄与も自動で追随する）。
   //
   // 2026-10-04（eval_v4）: 端の罰点を 最外周 −3 / 外周 −1 から「欠けマス × w」へ。
@@ -249,7 +249,7 @@ const DEFAULT_CONDITIONS = {
   // 評価指数にはしない（桁の基準なので）。
   // 種族優遇/冷遇の強さ（eval_v8 までは色優遇 wColorPref）。pref（±）に掛ける係数で、pref の目盛りの意味を決める。
   //
-  // 2026-07-31: 3 → 25。実測（scripts/measure_color_pref.ts、4p_lostFleet 300盤面）で
+  // 2026-07-31: 3 → 25。実測（当時の scripts/measure_color_pref.ts、4p_lostFleet 300盤面。色優遇の廃止で削除済み）で
   // 「偏り項スコアの振れ幅（上位10%と下位10%の差）1747」に対し
   // 「色の評価値の振れ幅（同）67」。優遇項の振れ幅は wColorPref × pref × 67 なので、
   // 3 のままだと pref=2 で偏り項の0.2倍しか効かず、実用域が10〜20になっていた。
