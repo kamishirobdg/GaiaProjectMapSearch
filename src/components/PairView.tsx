@@ -88,7 +88,7 @@ import { conditionKeyOf, deleteConditionProfile, listConditionProfiles, upsertCo
 import { DEFAULT_SETUP_WEIGHTS, isDefaultWeights, type SetupWeights } from "@/gaia/eval/setupWeights";
 import { PageBody, Panel, SectionTitle, T, TwoCol, useIsNarrow } from "@/components/ui/layout";
 import { buildMapPool } from "@/lib/mapCandidates";
-import { deriveSetupSettings, mapTopOfPlacement, planPair, setupSettingsOf, usesTotalBasis, type PairDir, type PairOption, type SetupSource } from "@/lib/pairPlan";
+import { mapTopOfPlacement, planPair, setupFitsTemplate, setupSettingsOf, usesTotalBasis, type PairDir, type PairOption, type SetupSource } from "@/lib/pairPlan";
 import { scorePairOf } from "@/lib/pairScore";
 import { evaluatePlacement, evaluationOfCandidate, evaluationOfPlacement, type MapEvalCache, type MapEvaluation } from "@/lib/mapEvaluate";
 import {
@@ -236,6 +236,7 @@ const UI = {
     unpinMap: "ピン解除",
     unpinMapTip: "選んだマップのピン留めを外す（Map タブの候補のピンと同じ印。全バケツで外す）",
     contDirMismatch: "起点のセットアップの拡張・人数が探索プロファイルの Map の条件（テンプレート）と合いません",
+    condMismatch: "探索プロファイルの Setup の条件（拡張・人数）が Map の条件（テンプレート）と合いません",
     kindRanked: "連続",
     rankedRowTip: (round: number) => `連続で探索の順位表（${round} 周目に発見）`,
     rankingClear: (n: number) => `順位表を消す（${n} 組）`,
@@ -355,6 +356,7 @@ const UI = {
     unpinMap: "Unpin",
     unpinMapTip: "Removes the pin from the selected map (the same pin as on the Map tab, in every bucket)",
     contDirMismatch: "The chosen setup's expansion / player count does not match the Map conditions (template) of the search profile",
+    condMismatch: "The search profile's Setup conditions (expansion / player count) do not match its Map conditions (template)",
     kindRanked: "ranked",
     rankedRowTip: (round: number) => `Continuous-search ranking (found in round ${round})`,
     rankingClear: (n: number) => `Clear ranking (${n} pairs)`,
@@ -1158,6 +1160,11 @@ export default function PairView() {
     const setupBase = { ...(setupParams.setup as Omit<BuildSetupInput, "seed">) };
     const sPlayers = Number((setupBase as any).playerCount ?? 4);
     const sLf = (setupBase as any).mode === "lostFleet";
+    // Setup の条件の人数・拡張でその盤面を遊べないなら組まない（LF 3 人のマップ × 基本版 4 人のセットアップ等。見直し P3）
+    if (!setupFitsTemplate(templateId, { players: sPlayers, lf: sLf })) {
+      setPairMsg(UI[lang].condMismatch);
+      return;
+    }
     const setupCriterion: RecommendCriterion = usesTotalBasis(criterion) ? criterion : "topBalance";
     const randSeed = () => String(Math.floor(Math.random() * 2147483647) + 1);
     const forCriterion = criterion;
@@ -1337,8 +1344,7 @@ export default function PairView() {
       const st = setupSettingsOf(fixedSetup);
       sPlayers = st.players;
       sLf = st.lf;
-      const derived = deriveSetupSettings(templateId);
-      if (derived.lf !== sLf || (sLf && derived.players !== sPlayers)) {
+      if (!setupFitsTemplate(templateId, st)) {
         setPairMsg(UI[lang].contDirMismatch);
         return;
       }
@@ -1351,6 +1357,10 @@ export default function PairView() {
       setupBase = { ...(setupParams.setup as Omit<BuildSetupInput, "seed">) };
       sPlayers = Number((setupBase as any).playerCount ?? 4);
       sLf = (setupBase as any).mode === "lostFleet";
+      if (!setupFitsTemplate(templateId, { players: sPlayers, lf: sLf })) {
+        setPairMsg(UI[lang].condMismatch);
+        return;
+      }
     }
 
     const mergeFresh = async (fresh: PairRankRow[], maps: PairMapRow[]) => {

@@ -148,6 +148,18 @@ export function deriveSetupSettings(templateId: string | null): PairSettings {
   return { players: p, lf: (readSharedExpansion() ?? "base") === "lostFleet" };
 }
 
+/**
+ * セットアップの人数・拡張でそのテンプレートの盤面を遊べるか（見直し P3 / P11）。
+ * LF は 2・3 人が 3p_lostFleet、4 人が 4p_lostFleet（Map タブの盤面の選び方と同じ）。基本版は拡張なし、縮小盤は 3 人だけ。
+ */
+export function setupFitsTemplate(templateId: string, s: PairSettings): boolean {
+  if (templateId === "3p_lostFleet") return s.lf && s.players <= 3;
+  if (templateId === "4p_lostFleet") return s.lf && s.players === 4;
+  if (templateId === "base_3p_9" || templateId === "base_3p_8") return !s.lf && s.players === 3;
+  if (templateId === "base_34p") return !s.lf;
+  return true;
+}
+
 /** マップの上位種族。top3 は基準3（逆優位）用、topK は基準4（優位）用で K=人数+2。 */
 export type MapTop = {
   tid: string;
