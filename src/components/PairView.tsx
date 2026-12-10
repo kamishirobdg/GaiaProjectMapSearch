@@ -633,9 +633,6 @@ export default function PairView() {
   );
 
   const proposalsHere = React.useMemo(() => pairData.saved.filter((p) => p.conditionKey === conditionKey), [pairData.saved, conditionKey]);
-  /** 順位表の鍵: 人数・拡張・基準・評価指数・探索の向き（向きごとに別の順位表。v2.3.0） */
-  const rankingKey = React.useMemo(() => pairRankKeyOf({ players, lf: expansion === "lostFleet", criterion, evalWeights, dir: pairDir }), [players, expansion, criterion, evalWeights, pairDir]);
-  const rankingHere = React.useMemo(() => pairData.rows.filter((r) => r.rankKey === rankingKey), [pairData.rows, rankingKey]);
   /** 盤面の配置（トークンを戻したもの。盤面ごとに 1 回） */
   const mapPlacements = React.useMemo(() => {
     const out: Record<string, PlacementItem[] | null> = {};
@@ -795,6 +792,27 @@ export default function PairView() {
     const seen = new Set(pins.map((r) => r.id));
     return [...pins, ...src.filter((r) => !seen.has(r.id))];
   }, [allSetups, showPlayed]);
+
+  /**
+   * 順位表の鍵: 人数・拡張・基準・評価指数・探索の向き（向きごとに別の順位表。v2.3.0）。
+   * 人数・拡張は連続探索が実際に使うもの（マップ → セットアップは探索プロファイルの Setup の条件、セットアップ → マップは起点の
+   * セットアップ）。共通バーの値で作ると、別人数の組が同じ順位表に混ざっていた（見直し P4）。どちらも無いときは共通バー。
+   */
+  const rankSettings = React.useMemo<{ players: number; lf: boolean }>(() => {
+    if (pairDir === "setupToMap") {
+      const fixed = selectableSetups.find((r) => r.id === pairSetupId);
+      if (fixed) return setupSettingsOf(fixed);
+    } else {
+      const base: any = (activeSearchProfile?.setup?.params as any)?.setup ?? null;
+      if (base) return { players: Number(base.playerCount ?? 4), lf: base.mode === "lostFleet" };
+    }
+    return { players, lf: expansion === "lostFleet" };
+  }, [pairDir, selectableSetups, pairSetupId, activeSearchProfile, players, expansion]);
+  const rankingKey = React.useMemo(
+    () => pairRankKeyOf({ players: rankSettings.players, lf: rankSettings.lf, criterion, evalWeights, dir: pairDir }),
+    [rankSettings, criterion, evalWeights, pairDir]
+  );
+  const rankingHere = React.useMemo(() => pairData.rows.filter((r) => r.rankKey === rankingKey), [pairData.rows, rankingKey]);
 
   React.useEffect(() => {
     if (pairMapId === NO_MAP_ID) return;
