@@ -23,7 +23,7 @@ type StopMsg = { type: "stop"; runId: string };
 let currentRunId: string | null = null;
 let stopFlag: Int32Array | null = null;
 
-function setStopRequested(v: 0 | 1) {
+function setStopRequested(v: 1) {
   if (stopFlag) Atomics.store(stopFlag, 0, v);
 }
 function isStopRequested(): boolean {
@@ -43,8 +43,9 @@ self.onmessage = async (ev: MessageEvent<StartMsg | StopMsg>) => {
   const { runId, templateId, searchOptions, stopSAB } = msg as StartMsg;
 
   currentRunId = runId;
+  // SAB は実行ごとに新しく作られる（初期値 0）ので、ここで 0 に戻さない。戻すと、ワーカーが start を受け取る前に
+  // 押された停止が消える（Setup のワーカーと同じ。見直し M9）
   stopFlag = stopSAB ? new Int32Array(stopSAB) : null;
-  setStopRequested(0);
   let progressCount = 0;
 
   // 停止時に返す途中結果（進捗ごとの best を控えておく。2026-10-10 即時停止＝案 (a)）
