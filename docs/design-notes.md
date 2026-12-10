@@ -83,7 +83,7 @@ v1.9 → Pair をトップに v2.0）。
 
 1. ~~色 → 種族の導出（Map）: 同じ色の 2 種族の |値| が大きい方、同じ大きさで逆符号なら 0。別案: 平均。~~ → **|値| が大きい方で確定**。
 2. ~~Setup の種族優遇の係数 `SETUP_FACTION_PREF_W` ＝ 0.15（色優遇の半分）。実測して目盛りを合わせ直すか。~~ → **2-(a) 定数のまま**
-   （画面の設定にはしない）。評価値の調整が落ち着いてから `scripts/measure_setup_color_pref.ts` の作法で実測し、
+   （画面の設定にはしない）。評価値の調整が落ち着いてから `scripts/measure_setup_color_pref.ts`（2026-12-10 削除）の作法で実測し、
    「1 ＝ 基準とほぼ互角」を確かめる。Pair（段階 2）では 1 つの表が Map の検索・Setup の検索・組の順位付けの 3 か所で効く。
    3 重に効く扱いは段階 2 の設計で確定する。
 3. ~~旧 Map プロファイル（色の値つき）の扱い。~~ → **3-(b) 検索キーの色の値を種族ごとの優遇に置き換える（既存の結果は保持しなくてよい）。
@@ -1761,7 +1761,7 @@ rel_{s,f} ＝ (C_{s,f} − C̄_f) / C̄_f        C̄_f ＝ 使う船の C_{s,f} 
 | `scripts/_probe_score_range.ts` | Setup の評価値のレンジ（種族あたり100前後か） |
 | `scripts/_probe_expected_score.ts` | 実プレイで取れる枚数ぶんの得点 |
 | `scripts/_probe_extra_best_bias.ts` | 原始・小惑星の補正値の調査 |
-| `scripts/measure_color_pref.ts` / `measure_setup_color_pref.ts` | 優遇/冷遇の目盛りの文言合わせ |
+| ~~`scripts/measure_color_pref.ts` / `measure_setup_color_pref.ts`~~ | 色優遇の目盛りの文言合わせ（色優遇の廃止で 2026-12-10 に削除。種族優遇は `_probe_faction_pref.ts`） |
 | `scripts/_probe_map_aggregation.ts [件数]` | Map の集計方式・到達モデルの比較（2.6 節） |
 | `scripts/_probe_map_values.ts [件数]` | Map 評価値の桁（最上位の中央値・LF4種族の値） |
 | `scripts/_probe_rim.ts [件数]` | 端の罰点の比較と判定基準（基本版 ≫ LF）の確認、実装の自己検算（2.8 節） |

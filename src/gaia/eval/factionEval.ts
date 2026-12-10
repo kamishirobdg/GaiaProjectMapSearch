@@ -14,7 +14,6 @@ import { buildSetupFromSeed, type BuildSetupInput } from "@/gaia/setup/buildSetu
 import {
   FACTION_IDS,
   factionIdsForMode,
-  factionsForMode,
   type FactionId,
 } from "./factionWeights";
 import {
@@ -284,57 +283,7 @@ export function topFactions(
   return [...factionIdsForMode(lostFleet)].sort((a, b) => scores[b] - scores[a]).slice(0, n);
 }
 
-/**
- * 母星色ごとに「その色で強い方の種族」を1つ選び、その値の順に上位N色ぶん並べる
- * （2026-09-20 要望。List の「合計の上位」用）。
- * 同じ色の2種族は卓で1人しか選べないので、上位に同色が2つ並んでも提案としては
- * 1枠ぶんの意味しかない。N はプレイ人数+2 を想定。色は基本7 / LF9 なので、それより
- * 多く求めても色の数で止まる。同点は FACTION_IDS 順で安定（topFactions と同じ）。
- */
-export function topFactionsByColor(
-  scores: FactionScores,
-  n: number,
-  lostFleet: boolean = true
-): FactionId[] {
-  const best = new Map<string, FactionId>();
-  for (const f of factionsForMode(lostFleet)) {
-    const cur = best.get(f.color);
-    if (cur === undefined || scores[f.id] > scores[cur]) best.set(f.color, f.id);
-  }
-  return [...best.values()].sort((a, b) => scores[b] - scores[a]).slice(0, n);
-}
-
 export type RecommendCriterion = "opposeMap" | "alignMap" | "topBalance" | "neutralBalance";
-
-/**
- * セットアップ側の色優遇/冷遇（2026-07-31）。Map の wColorPref / colorPrefByType と
- * 同じ形。掛け先は「その母星色でいちばん強い種族のスコア」——
- * 実際に遊ぶのはその色の2種族のうち強い方なので、平均や合計より max が意味を持つ。
- */
-export type SetupColorPref = {
-  /** 係数。pref の目盛りの意味を決める。 */
-  w: number;
-  /** 母星色（BLACK..YELLOW / PROTO / ASTEROID）→ ±。0 や未指定は効かない。 */
-  byColor: Record<string, number>;
-};
-
-/**
- * Setup 側の色優遇の係数（2026-07-31）。pref の目盛りを Map と同じ意味にするための値。
- *
- * 実測（scripts/measure_setup_color_pref.ts、4人LF 300件。2026-08-01 に再測）:
- *   基準値の振れ幅（上位10%と下位10%の差） topBalance 12.9 / neutralBalance 11.3
- *   母星色ごとの値の振れ幅（平均） 37.7
- * 0.3 にすると pref=1 で基準の振れ幅と×0.9（topBalance）／×1.0（neutralBalance）。
- * Map と揃えて「1=互角 / 2=主導 / 5=ほぼ全て」と読める。
- * Map の wColorPref と違いユーザーには出さない（入力するのは色ごとの ± だけ）。
- *
- * **重みを変えたらこのスクリプトを再実行して係数と文言を合わせ直すこと。**
- * 2026-08-01 の全タイル見直しで 0.25 → 0.3（掛け先の振れ幅が 53.1 → 37.7 に縮んだ）。
- * 2026-08-03 の VP 換算後も再測して **0.3 のまま据え置き**: 掛け先の振れ幅は
- * 37.7 → 45.8 に増えたが基準値の振れ幅も一緒に増えたので、互角になる係数は
- * 0.330（pref=1 で topBalance ×0.8 / neutralBalance ×0.9）。目盛りの文言も従来どおり。
- */
-export const SETUP_COLOR_PREF_W = 0.3;
 
 /**
  * 種族優遇の係数（Pair の採点と Setup の検索。2026-10-22 ユーザー「優遇を設定した種族が使う気も起きないような
@@ -363,19 +312,6 @@ export function topKOf(playerCount: number, topK?: number | null): number {
   const k = Number(topK);
   if (Number.isInteger(k) && k >= TOP_K_MIN && k <= TOP_K_MAX) return k;
   return Math.max(TOP_K_MIN, playerCount + 2);
-}
-
-/** 母星色ごとの「その色でいちばん強い種族のスコア」。色優遇の掛け先。 */
-export function colorValueOf(
-  scores: FactionScores,
-  lostFleet: boolean
-): Record<string, number> {
-  const out: Record<string, number> = {};
-  for (const f of factionsForMode(lostFleet)) {
-    const v = scores[f.id] ?? 0;
-    if (out[f.color] == null || v > out[f.color]) out[f.color] = v;
-  }
-  return out;
 }
 
 /**
@@ -435,22 +371,6 @@ function factionPrefBonus(
   return s;
 }
 
-/** 色優遇ぶんの加点（指定が無ければ 0）。 */
-function colorPrefBonus(
-  scores: FactionScores,
-  lostFleet: boolean,
-  pref?: SetupColorPref
-): number {
-  if (!pref || !pref.w) return 0;
-  const vals = colorValueOf(scores, lostFleet);
-  let s = 0;
-  for (const [c, p] of Object.entries(pref.byColor)) {
-    if (!p) continue;
-    s += pref.w * p * (vals[c] ?? 0);
-  }
-  return s;
-}
-
 /**
  * 基準ごとの「このセットアップの良さ」（大きいほど良い）。画面の番号は 2026-10-27 から 1 topBalance / 2 neutralBalance /
  * 3 opposeMap / 4 alignMap（それまでは 2 / 3 / 1 / 4）。opposeMap / alignMap は廃止予定（バランスの基準ではない。使わないことが
@@ -476,9 +396,7 @@ export function criterionScore(
     mapTop3?: FactionId[];
     mapTopK?: FactionId[];
     lostFleet?: boolean;
-    /** 色優遇/冷遇（2026-07-31）。どの基準にも同じ形で足す。 */
-    colorPref?: SetupColorPref;
-    /** 種族優遇/冷遇（Pair・Setup の検索。上位 K に届かない分だけ減点）。色優遇（旧、いまは使っていない）と併用できる。 */
+    /** 種族優遇/冷遇（Pair・Setup の検索。上位 K に届かない分だけ減点）。 */
     factionPref?: FactionPref;
     /** 上位 K（共有設定。省略時 人数＋2。topKOf） */
     topK?: number | null;
@@ -487,9 +405,7 @@ export function criterionScore(
   const lf = opts.lostFleet !== false;
   const all = sortedDesc(setupScores, factionIdsForMode(lf));
   // 基準そのものとは独立に足す（Map で偏り項に色優遇を足しているのと同じ形）。
-  const bonus =
-    colorPrefBonus(setupScores, lf, opts.colorPref) +
-    factionPrefBonus(setupScores, lf, opts.playerCount, opts.factionPref, opts.topK);
+  const bonus = factionPrefBonus(setupScores, lf, opts.playerCount, opts.factionPref, opts.topK);
   const base = (() => {
     switch (criterion) {
       case "opposeMap": {
@@ -562,8 +478,6 @@ export function recommendSetups(args: {
    * 省略時は従来どおり人数・拡張だけの素のセットアップ。
    */
   baseInput?: Omit<BuildSetupInput, "seed">;
-  /** 色優遇/冷遇（2026-07-31）。 */
-  colorPref?: SetupColorPref;
   /** 種族優遇/冷遇（Pair・Setup の検索）。 */
   factionPref?: FactionPref;
   /** 上位 K（共有設定。省略時 人数＋2） */
@@ -589,7 +503,6 @@ export function recommendSetups(args: {
     weights,
     topN,
     baseInput,
-    colorPref,
     factionPref,
     topK,
     adjustSetupScores,
@@ -614,7 +527,6 @@ export function recommendSetups(args: {
       mapTop3,
       mapTopK,
       lostFleet,
-      colorPref,
       factionPref,
       topK,
     });

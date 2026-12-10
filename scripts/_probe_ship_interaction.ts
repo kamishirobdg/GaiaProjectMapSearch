@@ -21,7 +21,7 @@ import { extractForEval } from "../src/gaia/eval/extractForEval";
 import { evaluateSoft } from "../src/gaia/eval/evaluateSoft";
 import { checkHardConstraints } from "../src/gaia/constraints";
 import { buildSetupFromSeed } from "../src/gaia/setup/buildSetup";
-import { scoreSetupFactions, setupFactionBreakdown, topFactions, topFactionsByColor, type FactionScores } from "../src/gaia/eval/factionEval";
+import { scoreSetupFactions, setupFactionBreakdown, topFactions, type FactionScores } from "../src/gaia/eval/factionEval";
 import { mapValueByFaction } from "../src/gaia/eval/mapFaction";
 import { factionIdsForMode } from "../src/gaia/eval/factionWeights";
 import { SHIP_INTERACTION_ALPHA, applyShipInteraction, shipInteractionOf, shipTileValuesByShip, type ShipInteraction } from "../src/gaia/eval/shipInteraction";
@@ -152,7 +152,7 @@ for (const [templateId, players] of [["4p_lostFleet", 4], ["3p_lostFleet", 3]] a
         for (const f of ids) t[f] = (mapScores[f] ?? 0) + (sc[f] ?? 0);
         return t;
       };
-      const a = topFactionsByColor(total(raw), players + 2, true), b = topFactionsByColor(total(adj), players + 2, true);
+      const a = topFactions(total(raw), players + 2, true), b = topFactions(total(adj), players + 2, true);
       if (a.join(",") !== b.join(",")) totalTopChanged++;
       if (a.slice().sort().join(",") !== b.slice().sort().join(",")) totalTopColorSetChanged++;
     }

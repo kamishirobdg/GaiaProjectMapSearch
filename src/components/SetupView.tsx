@@ -1323,7 +1323,7 @@ export default function SetupView() {
       let score = Number.NaN;
       try {
         // 上位 K は検索・順位表と同じ共有設定（見直し S4。省くと人数＋2 で採点され、検索で入った行と基準がずれていた）
-        score = scoreOf(r.input, bulkCriterion, players, lf, evalWeights, undefined, factionPrefArg, sharedTopK);
+        score = scoreOf(r.input, bulkCriterion, players, lf, evalWeights, factionPrefArg, sharedTopK);
       } catch {
         // 壊れた入力は基準値なしで出す（行自体は表示に使える）
       }

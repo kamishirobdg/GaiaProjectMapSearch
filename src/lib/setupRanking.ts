@@ -21,7 +21,6 @@ import {
   scoreSetupFactions,
   type FactionPref,
   type RecommendCriterion,
-  type SetupColorPref,
 } from "@/gaia/eval/factionEval";
 import type { SetupWeights } from "@/gaia/eval/setupWeights";
 import {
@@ -61,13 +60,12 @@ export function scoreOf(
   playerCount: number,
   lostFleet: boolean,
   weights?: SetupWeights,
-  colorPref?: SetupColorPref,
   factionPref?: FactionPref,
   topK?: number | null
 ): number {
   const result = buildSetupFromSeed(input);
   const setupScores = scoreSetupFactions(result, weights);
-  return criterionScore(criterion, setupScores, { playerCount, lostFleet, colorPref, factionPref, topK });
+  return criterionScore(criterion, setupScores, { playerCount, lostFleet, factionPref, topK });
 }
 
 function sortDesc(rows: ScoredSetup[]): ScoredSetup[] {
@@ -127,12 +125,11 @@ export async function listRanking(args: {
   playerCount: number;
   lostFleet: boolean;
   weights?: SetupWeights;
-  colorPref?: SetupColorPref;
   factionPref?: FactionPref;
   /** 上位 K（共有設定。省略時 人数＋2） */
   topK?: number | null;
 }): Promise<ScoredSetup[]> {
-  const { conditionKey, criterion, playerCount, lostFleet, weights, colorPref, factionPref, topK } = args;
+  const { conditionKey, criterion, playerCount, lostFleet, weights, factionPref, topK } = args;
   try {
     const db = await openDb();
     const rows = await idbGetAllFromStore<RankedSetup>(db, STORE_SETUP_RANKING);
@@ -140,7 +137,7 @@ export async function listRanking(args: {
     return sortDesc(
       mine.map((r) => ({
         ...r,
-        score: scoreOf(r.input, criterion, playerCount, lostFleet, weights, colorPref, factionPref, topK),
+        score: scoreOf(r.input, criterion, playerCount, lostFleet, weights, factionPref, topK),
       }))
     );
   } catch {
@@ -159,14 +156,13 @@ export async function mergeRanking(args: {
   playerCount: number;
   lostFleet: boolean;
   weights?: SetupWeights;
-  colorPref?: SetupColorPref;
   factionPref?: FactionPref;
   /** 上位 K（共有設定。省略時 人数＋2） */
   topK?: number | null;
   fresh: Array<{ seed: string; input: BuildSetupInput; score: number }>;
   cap?: number;
 }): Promise<ScoredSetup[]> {
-  const { conditionKey, criterion, playerCount, lostFleet, weights, colorPref, factionPref, topK, fresh } = args;
+  const { conditionKey, criterion, playerCount, lostFleet, weights, factionPref, topK, fresh } = args;
   const cap = args.cap ?? SETUP_RANKING_CAP;
 
   const db = await openDb();
@@ -176,7 +172,7 @@ export async function mergeRanking(args: {
     // 保存済みのスコアは信用せず、いまの評価指数で採点し直してから比べる。
     .map((r) => ({
       ...r,
-      score: scoreOf(r.input, criterion, playerCount, lostFleet, weights, colorPref, factionPref, topK),
+      score: scoreOf(r.input, criterion, playerCount, lostFleet, weights, factionPref, topK),
     }));
 
   const { keep, drop } = mergeRankingRows({

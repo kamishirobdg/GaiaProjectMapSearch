@@ -7,7 +7,6 @@
 import { describe, expect, it } from "vitest";
 import type { SetupResult } from "@/gaia/setup/types";
 import {
-  colorValueOf,
   criterionScore,
   recommendSetup,
   recommendSetups,
@@ -16,11 +15,9 @@ import {
   setupFactionBreakdown,
   setupFactionTileHits,
   topFactions,
-  topFactionsByColor,
   type FactionScores,
 } from "./factionEval";
 import {
-  FACTIONS,
   FACTION_IDS,
   factionIdsForMode,
   LF_FACTION_IDS,
@@ -298,63 +295,6 @@ describe("mapFaction", () => {
   });
 });
 
-// 色優遇/冷遇（2026-07-31）。掛け先は「その母星色でいちばん強い種族のスコア」。
-describe("色優遇/冷遇（Setup）", () => {
-  const flat = () => Object.fromEntries(FACTION_IDS.map((f) => [f, 10])) as FactionScores;
-
-  it("colorValueOf は色ごとにその色の最大スコアを返す", () => {
-    const s = flat();
-    s.terrans = 50; // BLUE
-    s.lantids = 20; // BLUE
-    s.xenos = 30; // YELLOW
-    const v = colorValueOf(s, true);
-    expect(v.BLUE).toBe(50); // 平均でも合計でもなく最大
-    expect(v.YELLOW).toBe(30);
-  });
-
-  it("優遇した色が強いほど基準値が上がる／冷遇は逆", () => {
-    const weak = flat();
-    const strong = flat();
-    strong.terrans = 40; // BLUE を強くする
-    const opts = { playerCount: 4, lostFleet: true };
-    const pref = { w: 1, byColor: { BLUE: 1 } };
-
-    const dWithout =
-      criterionScore("neutralBalance", strong, opts) - criterionScore("neutralBalance", weak, opts);
-    const dWith =
-      criterionScore("neutralBalance", strong, { ...opts, colorPref: pref }) -
-      criterionScore("neutralBalance", weak, { ...opts, colorPref: pref });
-    // BLUE の最大が 10 → 40 に上がったぶん（30）が w=1 で加算される
-    expect(dWith - dWithout).toBeCloseTo(30, 9);
-
-    const neg = { w: 1, byColor: { BLUE: -1 } };
-    const dNeg =
-      criterionScore("neutralBalance", strong, { ...opts, colorPref: neg }) -
-      criterionScore("neutralBalance", weak, { ...opts, colorPref: neg });
-    expect(dNeg - dWithout).toBeCloseTo(-30, 9);
-  });
-
-  it("指定なし・係数0では基準値が変わらない", () => {
-    const s = flat();
-    s.terrans = 40;
-    const opts = { playerCount: 4, lostFleet: true };
-    const bare = criterionScore("topBalance", s, opts);
-    expect(criterionScore("topBalance", s, { ...opts, colorPref: { w: 0, byColor: { BLUE: 5 } } })).toBe(bare);
-    expect(criterionScore("topBalance", s, { ...opts, colorPref: { w: 1, byColor: {} } })).toBe(bare);
-  });
-
-  it("基本版では LF4種族の色は掛け先を持たない", () => {
-    const s = flat();
-    s.moweyds = 99; // PROTO
-    const opts = { playerCount: 4, lostFleet: false };
-    const pref = { w: 1, byColor: { PROTO: 5 } };
-    // 基本版では PROTO の種族が母集団に居ないので効かない
-    expect(criterionScore("neutralBalance", s, { ...opts, colorPref: pref })).toBe(
-      criterionScore("neutralBalance", s, opts)
-    );
-  });
-});
-
 // 種族優遇/冷遇（Pair・Setup の検索）。2026-10-22 から「上位 K（人数＋2、種族で数える）に届かない分だけ減点」。
 // 値 v ＝ Map の評価値×map ＋ Setup の評価値×setup（合算比）。thr ＝ 優遇した種族を除いた K 番目。
 describe("種族優遇/冷遇（上位 K に届かない分だけ減点）", () => {
@@ -428,18 +368,6 @@ describe("種族優遇/冷遇（上位 K に届かない分だけ減点）", () 
     expect(withPref).toBe(bare);
   });
 
-  it("色優遇（比例）と種族優遇は併用できる", () => {
-    const s = flat();
-    for (const f of SIX) s[f] = 50;
-    const opt = {
-      ...opts,
-      colorPref: { w: 1, byColor: { BLUE: 1 } },
-      factionPref: { w: 1, byFaction: { terrans: 1 } } as const,
-    };
-    const bare = criterionScore("neutralBalance", s, opts);
-    const blueBest = Math.max(s.terrans, s.lantids);
-    expect(criterionScore("neutralBalance", s, opt) - bare).toBeCloseTo(blueBest + (10 - 50), 9);
-  });
 });
 
 // Setup タブの一括探索（2026-07-31）。「いまの条件で」大量生成するのが要件なので、
@@ -517,29 +445,6 @@ describe("基本版では LF4種族を候補に入れない", () => {
     expect(topFactions(scores, 4, false).some((f) => LF.includes(f))).toBe(false);
     // 既定は従来どおり全18種族
     expect(topFactions(scores, 1)[0]).toBe(LF[0]);
-  });
-
-  it("topFactionsByColor: 同色は強い方だけを、色ごとの値の順に上位N色", () => {
-    const scores = Object.fromEntries(FACTION_IDS.map((f) => [f, 0])) as FactionScores;
-    scores.hadschHallas = 50; // RED（ivits 40 より上）
-    scores.ivits = 40;
-    scores.terrans = 45; // BLUE
-    scores.lantids = 10;
-    scores.xenos = 30; // YELLOW
-    scores.moweyds = 100; // PROTO（LF のみ）
-
-    // 同色の ivits は hadschHallas に負けるので、2位は次の色（BLUE）になる
-    expect(topFactionsByColor(scores, 3, false)).toEqual(["hadschHallas", "terrans", "xenos"]);
-    // LF では PROTO が先頭に入る
-    expect(topFactionsByColor(scores, 3, true)).toEqual(["moweyds", "hadschHallas", "terrans"]);
-    // 色の数より多く求めても色の数で止まる（基本7色 / LF9色）
-    expect(topFactionsByColor(scores, 20, false)).toHaveLength(7);
-    expect(topFactionsByColor(scores, 20, true)).toHaveLength(9);
-    // 同じ色が2つ入ることはない
-    const colorOf = (id: FactionId) => FACTIONS.find((d) => d.id === id)?.color;
-    expect(new Set(topFactionsByColor(scores, 9, true).map(colorOf)).size).toBe(9);
-    // 基本版では LF の色（PROTO/ASTEROID）が出ない
-    expect(topFactionsByColor(scores, 9, false).map(colorOf)).not.toContain("PROTO");
   });
 
   it("neutralBalance: 基本版の散らばりに LF種族のスコアが混ざらない", () => {
