@@ -362,6 +362,9 @@ export default function WeightsEditor() {
 
     const nextBase = { ...edits.base };
     const nextCell = { ...edits.cell };
+    // レビュー採用の「値そのもの」は倍率より優先されるので、残すとコピーした値が効かない（確認の文言「上書きされます」と
+    // 食い違っていた。見直し S10）。コピーするセルのぶんは外す
+    const nextValue = { ...edits.value };
     // 通常版に無い軸（拡張版だけの「25点」「3船」）はコピー元が無いので触らない。
     const copyAxisKeys = meta.axes(false).map((a) => a.key);
     for (const t of commonTiles) {
@@ -373,11 +376,13 @@ export default function WeightsEditor() {
           const baseFinal = finalValueOf(meta, edits, false, t.id, axisKey, f.id);
           const rawVp = baseValueOf(meta, edits, false, t.id, f.id);
           const mul = rawVp === 0 ? 0 : Math.round((baseFinal / rawVp) * 100);
-          nextCell[cellKey(tableId, true, t.id, axisKey, f.id)] = mul;
+          const ck = cellKey(tableId, true, t.id, axisKey, f.id);
+          nextCell[ck] = mul;
+          delete nextValue[ck];
         }
       }
     }
-    commit({ ...edits, base: nextBase, cell: nextCell });
+    commit({ ...edits, base: nextBase, cell: nextCell, value: nextValue });
     setSel(null);
   };
 
