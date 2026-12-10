@@ -1304,8 +1304,11 @@ return (savedProfiles ?? []).filter((p) => {
     };
   }, [busy, keepAwake]);
   const stopContinuousRef = React.useRef(false);
+  // タブを移る（アンマウント）と検索も止める。止めないとワーカーが回り続けていた（見直し M11）。
+  // 止めた時点の結果は通常の停止と同じく保存される
   React.useEffect(() => () => {
     stopContinuousRef.current = true;
+    stopSearchRef.current?.();
   }, []);
 
 
