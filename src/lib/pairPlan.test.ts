@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { planPair, totalScoresOf, usesTotalBasis, type PairPlanInput } from "./pairPlan";
+import { planPair, setupFitsTemplate, totalScoresOf, usesTotalBasis, type PairPlanInput } from "./pairPlan";
 import { criterionScore, scoreSetupFactions, LIST_FACTION_PREF_W } from "@/gaia/eval/factionEval";
 import { factionIdsForMode } from "@/gaia/eval/factionWeights";
 import { FACTION_IDS } from "@/gaia/eval/factionWeights";
@@ -109,5 +109,23 @@ describe("pairPlan（段階 2: 基準 1・2 は合計 T_f で測る）", () => {
     // 表示用の Setup の値は T_f ではなく Setup の値のまま
     const setupScores = scoreSetupFactions(buildSetupFromSeed(s1.input), DEFAULT_SETUP_WEIGHTS);
     expect(random.options[0].rec.setupScores.ivits).toBeCloseTo(setupScores.ivits, 9);
+  });
+});
+
+describe("setupFitsTemplate（セットアップの人数・拡張と盤面の照合。見直し P3 / P11）", () => {
+  it("LF は 2・3 人が 3p、4 人が 4p。基本版のセットアップは LF の盤面に合わない", () => {
+    expect(setupFitsTemplate("3p_lostFleet", { players: 3, lf: true })).toBe(true);
+    expect(setupFitsTemplate("3p_lostFleet", { players: 2, lf: true })).toBe(true);
+    expect(setupFitsTemplate("3p_lostFleet", { players: 4, lf: true })).toBe(false);
+    expect(setupFitsTemplate("4p_lostFleet", { players: 4, lf: true })).toBe(true);
+    expect(setupFitsTemplate("4p_lostFleet", { players: 3, lf: true })).toBe(false);
+    expect(setupFitsTemplate("3p_lostFleet", { players: 3, lf: false })).toBe(false);
+  });
+  it("基本版の盤面は拡張なしだけ、縮小盤は 3 人だけ", () => {
+    expect(setupFitsTemplate("base_34p", { players: 4, lf: false })).toBe(true);
+    expect(setupFitsTemplate("base_34p", { players: 2, lf: false })).toBe(true);
+    expect(setupFitsTemplate("base_34p", { players: 4, lf: true })).toBe(false);
+    expect(setupFitsTemplate("base_3p_9", { players: 3, lf: false })).toBe(true);
+    expect(setupFitsTemplate("base_3p_8", { players: 4, lf: false })).toBe(false);
   });
 });
