@@ -87,6 +87,64 @@ describe("研究トラックの標準技術（位置あり）", () => {
   });
 });
 
+describe("先に処理する枠が後の枠の固定を奪わない（2026-12-10、組み合わせで解く）", () => {
+  const MANY = Array.from({ length: 300 }, (_, i) => `q${i}`);
+
+  it("既定の除外＋上級技術の固定（以前は 1 割前後で外れていた）", () => {
+    for (const lf of [false, true]) {
+      const pool = [...SETUP_CATALOG.advancedTech, ...(lf ? SETUP_CATALOG.advancedTechLF : [])].map((t) => t.id);
+      for (const track of ["sci", "ai"] as const) {
+        for (const tile of pool) {
+          const rules = setTileRule(defaultAdvancedTileRules(), `adv:${track}`, tile, "fix", { singleFix: true });
+          for (const seed of MANY.slice(0, 20)) {
+            const r = build(seed, rules, lf ? { mode: "lostFleet" } : {});
+            expect(r.advancedTech.byTrack[track]).toBe(tile);
+            expect(r.unmetRules).toBeUndefined();
+          }
+        }
+      }
+    }
+  });
+
+  it("前のトラックの除外が後のトラックの固定を取らない（以前は必ず外れていた）", () => {
+    for (const seed of MANY) {
+      const r0 = build(seed);
+      const X = r0.standardTech.byTrack.terra;
+      const Y = r0.standardTech.byTrack.nav;
+      const r = build(seed, { "std:terra": { [X]: "exclude" }, "std:nav": { [Y]: "fix" } });
+      expect(r.standardTech.byTrack.nav).toBe(Y);
+      expect(r.standardTech.byTrack.terra).not.toBe(X);
+    }
+  });
+
+  it("指定のあるトラックにあるタイルもフリー枠へ固定できる", () => {
+    for (const seed of MANY.slice(0, 100)) {
+      const r0 = build(seed);
+      const T = r0.standardTech.byTrack.terra;
+      const other = STD_IDS.find((id) => id !== T)!;
+      const r = build(seed, { "std:terra": { [other]: "exclude" }, stdFree: { [T]: "fix" } });
+      expect(r.standardTech.free).toContain(T);
+      expect(r.standardTech.byTrack.terra).not.toBe(other);
+    }
+  });
+
+  it("両立しない指定は固定を満たし、満たせない枠を unmetRules に載せる", () => {
+    const rules: TileRules = { "adv:ai": { AT03: "candidate" }, "adv:nav": { AT03: "fix" } };
+    for (const seed of SEEDS) {
+      const r = build(seed, rules);
+      expect(r.advancedTech.byTrack.nav).toBe("AT03");
+      expect(r.unmetRules).toEqual(["adv:ai"]);
+    }
+  });
+
+  it("指定が満たせるときは unmetRules を持たない（出力の形は以前と同じ）", () => {
+    for (const seed of SEEDS) {
+      expect("unmetRules" in build(seed, defaultAdvancedTileRules())).toBe(false);
+      expect("unmetRules" in build(seed, { "std:nav": { TS8: "fix" } })).toBe(false);
+    }
+  });
+});
+
 describe("順不同の枠（ブースター・フリー枠）", () => {
   it("ブースターの固定は「必ず場に出ている」", () => {
     const rules: TileRules = { booster: { [BOOSTER_IDS[3]]: "fix" } };

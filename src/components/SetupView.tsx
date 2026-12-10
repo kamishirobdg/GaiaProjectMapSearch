@@ -469,6 +469,7 @@ function TileCellView({
   mark,
   onPick,
   pinned,
+  unmet,
   pickLabel,
 }: {
   id: string;
@@ -482,6 +483,8 @@ function TileCellView({
   onPick?: () => void;
   /** そのスロットに指定が入っているか（バッジ表示用） */
   pinned?: boolean;
+  /** 指定が他の枠の指定と両立せず、満たせなかった（バッジを赤にする。2026-12-10） */
+  unmet?: boolean;
   pickLabel?: string;
 }) {
   const [failed, setFailed] = React.useState(false);
@@ -532,7 +535,10 @@ ${pickLabel ?? ""}` : tooltip}
           見た目は .setup-pin-badge（SetupView の <style>）にある —— 狭い画面で
           文字を消して丸にするのに @media が要るため、インラインにできない。 */}
       {pinned ? (
-        <span className="setup-pin-badge" title={pickLabel}>
+        <span
+          className={unmet ? "setup-pin-badge setup-pin-unmet" : "setup-pin-badge"}
+          title={unmet ? (lang === "ja" ? "他の枠の指定と両立しないため、指定どおりにできません" : "Conflicts with another slot's rule; not satisfied") : pickLabel}
+        >
           指定
         </span>
       ) : null}
@@ -1435,6 +1441,7 @@ export default function SetupView() {
       full={full}
       mark={markedTiles.get(id)}
       pinned={slot ? hasRule(tileRules, slot.slotId) : false}
+      unmet={slot ? !!result.unmetRules?.includes(slot.slotId) : false}
       pickLabel={slot ? `${slot.title} — ${pickHint}` : undefined}
       onPick={
         slot ? () => openPicker(slot.slotId, slot.title, slot.kind, slot.singleFix !== false) : undefined
@@ -1634,7 +1641,8 @@ export default function SetupView() {
           （列幅 ≒ (画面幅 - 23 - gap8*5) / 6）。 */}
       <style>{`@keyframes setupTileBlink{0%,100%{opacity:1}50%{opacity:.45}} .setup-tile-marked{animation:setupTileBlink 1.1s ease-in-out infinite}
 .setup-pin-badge{position:absolute;top:2px;right:2px;font-size:9px;line-height:12px;font-weight:700;color:#1b6b2f;background:rgba(255,255,255,.82);border:1px solid #8fc79f;border-radius:4px;padding:0 2px;pointer-events:none}
-@media (max-width:560px){.setup-pin-badge{width:8px;height:8px;padding:0;font-size:0;line-height:0;border-radius:50%;background:#1b6b2f;border-color:rgba(255,255,255,.9)}}
+.setup-pin-unmet{color:#b3261e;border-color:#e8a39d}
+@media (max-width:560px){.setup-pin-badge{width:8px;height:8px;padding:0;font-size:0;line-height:0;border-radius:50%;background:#1b6b2f;border-color:rgba(255,255,255,.9)}.setup-pin-unmet{background:#b3261e}}
 .setup-tracks-fit{--setup-tile-w:100%;--setup-tile-max:100%;--setup-col-w:minmax(0,128px);--setup-col-gap:8px;--setup-row-gap:6px;--setup-tile-pad-y:6px;--setup-tile-pad-x:8px;--setup-tile-max-h:110px}
 @supports (width:1cqw){.setup-tracks-wrap{container-type:inline-size}.setup-tracks-fit{--setup-col-w:min(128px,15.84cqw);--setup-col-gap:min(8px,.99cqw);--setup-row-gap:min(6px,.74cqw);--setup-tile-pad-y:min(6px,.74cqw);--setup-tile-pad-x:min(8px,.99cqw);--setup-tile-max-h:min(110px,13.61cqw)}}`}</style>
       <GlobalBar

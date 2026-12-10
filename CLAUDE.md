@@ -145,6 +145,8 @@
 - **Setup の条件指定はタイル/面のクリックに一本化**（`src/gaia/setup/tileRules.ts`）。
   固定/除外/候補/デフォルト。満たし方は「シャッフル済み配列の入れ替え」で構成的
   （シードを引き直す探索はしない）。既定の除外は `defaultAdvancedTileRules()`。
+  **2026-12-10（setup_v3）から同じ配列を共有する枠をまとめて組み合わせで解く**（`solveSlots`、固定が最優先）。
+  両立しない指定だけが残り、`SetupResult.unmetRules` に載って画面で赤い「指定」バッジになる（設計ノート 1.15）。
 - **SETUP_CATALOG の配列順はシャッフルの入力**。並べ替えると全シードの出目が変わり、
   `buildSetup.test` の golden 値も変わる。順番は「似た挙動」でまとめてある。
 - IndexedDB（`gaia_map_cache`）は **v11**（v11 で Pair の 4 ストアを追加）。**別タブが古い接続を握ると upgrade が止まる**ので、

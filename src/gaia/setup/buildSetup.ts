@@ -42,9 +42,9 @@ import {
 } from "./types";
 import { SETUP_CATALOG } from "./data";
 import {
-  enforceMembership,
-  enforcePositional,
   slotConstraint,
+  solveSlots,
+  type SlotSpec,
   type TileRules,
 } from "./tileRules";
 
@@ -177,22 +177,21 @@ export function buildSetupFromSeed(input: BuildSetupInput): SetupResult {
   const rules = input.tileRules;
   const stdPool = idsOf(SETUP_CATALOG.standardTech);
   const std = shuffleSeeded(stdPool, streamFor(seed, "standardTech"));
-  {
-    // 研究トラックの標準技術（位置あり）→ フリー枠（順不同）の順に満たす。
-    const locked = new Set<number>();
-    RESEARCH_TRACK_IDS.forEach((track, i) => {
-      const c = slotConstraint(rules, `std:${track}`, stdPool);
-      if (!c) return;
-      enforcePositional(std, i, c, { spareStart: std.length, lockedIndices: locked });
-      locked.add(i);
-    });
-    enforceMembership(
-      std,
-      { start: RESEARCH_TRACK_IDS.length, count: 3 },
-      slotConstraint(rules, "stdFree", stdPool),
-      { lockedIndices: locked }
-    );
-  }
+  // 指定を満たせなかった枠（両立しない指定のときだけ。画面で印を付ける）
+  const unmet: string[] = [];
+  const solve = (arr: string[], specs: SlotSpec[], spareStart: number) => {
+    if (!rules) return;
+    unmet.push(...solveSlots(arr, specs, spareStart));
+  };
+  // 研究トラックの標準技術（位置あり）とフリー枠（順不同）は同じ9枚を分け合うので、まとめて解く。
+  solve(
+    std,
+    [
+      ...RESEARCH_TRACK_IDS.map((track, i): SlotSpec => ({ kind: "pos", id: `std:${track}`, idx: i, c: slotConstraint(rules, `std:${track}`, stdPool) })),
+      { kind: "set", id: "stdFree", start: RESEARCH_TRACK_IDS.length, count: 3, c: slotConstraint(rules, "stdFree", stdPool) },
+    ],
+    std.length
+  );
   const stdByTrack = assignByTrack(std.slice(0, RESEARCH_TRACK_IDS.length));
   const stdFree = std.slice(RESEARCH_TRACK_IDS.length, RESEARCH_TRACK_IDS.length + 3);
 
@@ -201,20 +200,14 @@ export function buildSetupFromSeed(input: BuildSetupInput): SetupResult {
     ? [...idsOf(SETUP_CATALOG.advancedTech), ...idsOf(SETUP_CATALOG.advancedTechLF)]
     : idsOf(SETUP_CATALOG.advancedTech);
   const adv = shuffleSeeded(advPool, streamFor(seed, "advancedTech"));
-  {
-    const spareStart = RESEARCH_TRACK_IDS.length + (lf ? 1 : 0);
-    const locked = new Set<number>();
-    RESEARCH_TRACK_IDS.forEach((track, i) => {
-      const c = slotConstraint(rules, `adv:${track}`, advPool);
-      if (!c) return;
-      enforcePositional(adv, i, c, { spareStart, lockedIndices: locked });
-      locked.add(i);
-    });
-    if (lf) {
-      const c = slotConstraint(rules, "advExt", advPool);
-      if (c) enforcePositional(adv, RESEARCH_TRACK_IDS.length, c, { spareStart, lockedIndices: locked });
-    }
-  }
+  solve(
+    adv,
+    [
+      ...RESEARCH_TRACK_IDS.map((track, i): SlotSpec => ({ kind: "pos", id: `adv:${track}`, idx: i, c: slotConstraint(rules, `adv:${track}`, advPool) })),
+      ...(lf ? [{ kind: "pos", id: "advExt", idx: RESEARCH_TRACK_IDS.length, c: slotConstraint(rules, "advExt", advPool) } as SlotSpec] : []),
+    ],
+    RESEARCH_TRACK_IDS.length + (lf ? 1 : 0)
+  );
   const advByTrack = assignByTrack(adv.slice(0, RESEARCH_TRACK_IDS.length));
   const advExtension = adv[RESEARCH_TRACK_IDS.length]; // used only in LF mode
 
@@ -224,7 +217,7 @@ export function buildSetupFromSeed(input: BuildSetupInput): SetupResult {
     : idsOf(SETUP_CATALOG.boosters);
   const boosters = shuffleSeeded(boosterPool, streamFor(seed, "boosters"));
   const availableCount = Math.min(playerCount + 3, boosters.length);
-  enforceMembership(boosters, { start: 0, count: availableCount }, slotConstraint(rules, "booster", boosterPool));
+  solve(boosters, [{ kind: "set", id: "booster", start: 0, count: availableCount, c: slotConstraint(rules, "booster", boosterPool) }], availableCount);
   const available = boosters.slice(0, availableCount);
   const unused = boosters.slice(availableCount);
 
@@ -235,13 +228,11 @@ export function buildSetupFromSeed(input: BuildSetupInput): SetupResult {
   const scoringPool = shuffleSeeded(physicalPoolOf(scoringTiles), streamFor(seed, "roundScoring"));
   {
     const pool = physicalPoolOf(scoringTiles);
-    const locked = new Set<number>();
-    for (let i = 0; i < 6; i += 1) {
-      const c = slotConstraint(rules, `rs:${i}`, pool);
-      if (!c) continue;
-      enforcePositional(scoringPool, i, c, { spareStart: 6, lockedIndices: locked });
-      locked.add(i);
-    }
+    solve(
+      scoringPool,
+      [0, 1, 2, 3, 4, 5].map((i): SlotSpec => ({ kind: "pos", id: `rs:${i}`, idx: i, c: slotConstraint(rules, `rs:${i}`, pool) })),
+      6
+    );
   }
   const roundScoring = scoringPool.slice(0, 6);
 
@@ -250,21 +241,17 @@ export function buildSetupFromSeed(input: BuildSetupInput): SetupResult {
     ? [...idsOf(SETUP_CATALOG.finalScoring), ...idsOf(SETUP_CATALOG.finalScoringLF)]
     : idsOf(SETUP_CATALOG.finalScoring);
   const finals = shuffleSeeded(finalPool, streamFor(seed, "finalScoring"));
-  {
-    const locked = new Set<number>();
-    for (let i = 0; i < 2; i += 1) {
-      const c = slotConstraint(rules, `fs:${i}`, finalPool);
-      if (!c) continue;
-      enforcePositional(finals, i, c, { spareStart: 2, lockedIndices: locked });
-      locked.add(i);
-    }
-  }
+  solve(
+    finals,
+    [0, 1].map((i): SlotSpec => ({ kind: "pos", id: `fs:${i}`, idx: i, c: slotConstraint(rules, `fs:${i}`, finalPool) })),
+    2
+  );
   const finalScoring = finals.slice(0, 2);
 
   // 6) Federation for Terraforming research level 5: draw 1 of 6 types.
   const fedPool = idsOf(SETUP_CATALOG.federations);
   const feds = shuffleSeeded(fedPool, streamFor(seed, "federationLv5"));
-  enforcePositional(feds, 0, slotConstraint(rules, "fed", fedPool), { spareStart: 1 });
+  solve(feds, [{ kind: "pos", id: "fed", idx: 0, c: slotConstraint(rules, "fed", fedPool) }], 1);
   const federationLv5 = feds[0];
 
   // 7) Muaked/Tinkerroid planet-transform: shuffle the 7 base colors into the
@@ -284,7 +271,9 @@ export function buildSetupFromSeed(input: BuildSetupInput): SetupResult {
     planetSatellites,
   };
 
-  if (!lf) return base;
+  // 満たせなかった枠は、あるときだけ載せる（無いときの出力はバイト不変）
+  const withUnmet = (r: SetupResult): SetupResult => (unmet.length > 0 ? { ...r, unmetRules: [...new Set(unmet)] } : r);
+  if (!lf) return withUnmet(base);
 
   // --- Lost Fleet only draws (independent streams) --------------------------
 
@@ -295,15 +284,11 @@ export function buildSetupFromSeed(input: BuildSetupInput): SetupResult {
   // New standard tech types onto the ship tech spaces (leftover boxed at 2p).
   const shipTechPool = idsOf(SETUP_CATALOG.standardTechLF);
   const shipTechDraw = shuffleSeeded(shipTechPool, streamFor(seed, "shipTech"));
-  {
-    const locked = new Set<number>();
-    techShips.forEach((ship, i) => {
-      const c = slotConstraint(rules, `shipTech:${ship}`, shipTechPool);
-      if (!c) return;
-      enforcePositional(shipTechDraw, i, c, { spareStart: techShips.length, lockedIndices: locked });
-      locked.add(i);
-    });
-  }
+  solve(
+    shipTechDraw,
+    techShips.map((ship, i): SlotSpec => ({ kind: "pos", id: `shipTech:${ship}`, idx: i, c: slotConstraint(rules, `shipTech:${ship}`, shipTechPool) })),
+    techShips.length
+  );
   const shipTech: Partial<Record<ShipId, string>> = {};
   techShips.forEach((ship, i) => {
     shipTech[ship] = shipTechDraw[i];
@@ -312,25 +297,17 @@ export function buildSetupFromSeed(input: BuildSetupInput): SetupResult {
   // playerCount artifacts onto Twilight.
   const artifactPool = idsOf(SETUP_CATALOG.artifacts);
   const artifactsDraw = shuffleSeeded(artifactPool, streamFor(seed, "artifacts"));
-  enforceMembership(
-    artifactsDraw,
-    { start: 0, count: playerCount },
-    slotConstraint(rules, "artifacts", artifactPool)
-  );
+  solve(artifactsDraw, [{ kind: "set", id: "artifacts", start: 0, count: playerCount, c: slotConstraint(rules, "artifacts", artifactPool) }], playerCount);
   const artifacts = artifactsDraw.slice(0, playerCount);
 
   // One gold federation tile per ship in play.
   const goldPool = idsOf(SETUP_CATALOG.federationsGold);
   const goldDraw = shuffleSeeded(goldPool, streamFor(seed, "goldFederations"));
-  {
-    const locked = new Set<number>();
-    ships.forEach((ship, i) => {
-      const c = slotConstraint(rules, `goldFed:${ship}`, goldPool);
-      if (!c) return;
-      enforcePositional(goldDraw, i, c, { spareStart: ships.length, lockedIndices: locked });
-      locked.add(i);
-    });
-  }
+  solve(
+    goldDraw,
+    ships.map((ship, i): SlotSpec => ({ kind: "pos", id: `goldFed:${ship}`, idx: i, c: slotConstraint(rules, `goldFed:${ship}`, goldPool) })),
+    ships.length
+  );
   const goldFederations: Partial<Record<ShipId, string>> = {};
   ships.forEach((ship, i) => {
     goldFederations[ship] = goldDraw[i];
@@ -350,7 +327,7 @@ export function buildSetupFromSeed(input: BuildSetupInput): SetupResult {
           ? ("vp25" as const)
           : ("shuttle" as const);
 
-  return {
+  return withUnmet({
     ...base,
     mode: "lostFleet",
     ships,
@@ -359,7 +336,7 @@ export function buildSetupFromSeed(input: BuildSetupInput): SetupResult {
     goldFederations,
     econTileFace,
     extensionFace,
-  };
+  });
 }
 
 function clampPlayers(n: number | undefined, lf: boolean): number {

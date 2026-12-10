@@ -224,4 +224,10 @@ export type SetupResult = {
    * 3/4p = "shuttle") unless the random-face option is enabled.
    */
   extensionFace?: "vp25" | "shuttle";
+
+  /**
+   * タイル指定を満たせなかった枠の id（`std:terra` / `stdFree` / `rs:3` など）。互いに両立しない
+   * 指定のときだけ載る（無いときはフィールドごと省く）。画面ではその枠のタイルに印を付ける。
+   */
+  unmetRules?: string[];
 };

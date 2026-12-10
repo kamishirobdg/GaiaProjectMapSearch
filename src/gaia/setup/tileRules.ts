@@ -8,9 +8,13 @@
 //   候補 (candidate) … 候補に指定したタイル群の中から選ぶ
 //   デフォルト       … 指定なし（キーに入れない＝互換の鉄則）
 //
-// 満たし方は既存の applyForceRules と同じ「シャッフル済み配列の入れ替え」。
-// シードを引き直して当たりを待つ探索はしないので、どのシードでも指定は満たされる
-// （物理的に不可能な指定＝プールに無い等のときだけ据え置きになる）。
+// 満たし方は「シャッフル済み配列の入れ替え」（シードを引き直して当たりを待つ探索はしない）。
+// 2026-12-10 から、同じ配列を共有する枠（研究トラック＋フリー枠など）を **まとめて組み合わせで解く**
+// （`solveSlots`）。固定を最優先に、残りの指定は満たせる枠の数が最大になるよう決める。
+// それまでの「枠を順に1つずつ入れ替える」方式は、先に処理した枠が後の枠の固定タイルを取って
+// 無言で外していた（既定の除外＋上級技術の固定で 1 割前後。設計ノート 1.15）。
+// 互いに両立しない指定（同じタイルを2つの枠で固定・候補にする等）だけが満たせずに残り、
+// その枠の id を返す（画面で印を付ける）。
 
 export type TileRuleMode = "fix" | "exclude" | "candidate";
 
@@ -48,86 +52,122 @@ export function slotConstraint(
 }
 
 /**
- * 位置が意味を持つスロット（研究トラック、ラウンド得点のR番号など）。
- * arr[idx] を許される値にする。交換相手はスペア（spareStart 以降）を優先し、
- * 次に「自分で指定を持っていない」他スロットを使う。見つからなければ据え置く。
+ * 1つの配列を共有する枠の定義。
+ *   pos … 位置が意味を持つ枠（研究トラック、ラウンド得点の R 番号など）。arr[idx] がその枠のタイル。
+ *   set … 順番が意味を持たない枠（ブースター、標準技術のフリー枠、アーティファクト）。
+ *         arr[start .. start+count) が「場に出る」集合で、must を含み allowed の外を含まない。
  */
-export function enforcePositional(
-  arr: string[],
-  idx: number,
-  c: SlotConstraint | null,
-  opts: { spareStart: number; lockedIndices?: ReadonlySet<number> }
-): void {
-  if (!c) return;
-  const want = c.must.length > 0 ? new Set(c.must) : c.allowed;
-  if (!want || want.size === 0) return;
-  if (want.has(arr[idx])) return;
-  for (let j = opts.spareStart; j < arr.length; j += 1) {
-    if (want.has(arr[j])) {
-      [arr[idx], arr[j]] = [arr[j], arr[idx]];
-      return;
-    }
-  }
-  for (let j = 0; j < opts.spareStart; j += 1) {
-    if (j === idx || opts.lockedIndices?.has(j)) continue;
-    if (want.has(arr[j])) {
-      [arr[idx], arr[j]] = [arr[j], arr[idx]];
-      return;
-    }
-  }
-}
+export type SlotSpec =
+  | { kind: "pos"; id: string; idx: number; c: SlotConstraint | null }
+  | { kind: "set"; id: string; start: number; count: number; c: SlotConstraint | null };
 
 /**
- * 順番が意味を持たない枠（ブースター、標準技術のフリー枠、アーティファクト）。
- * 先頭 count 枚が「場に出る」集合。must を含め、allowed の外を追い出す。
+ * 同じ配列を共有する枠の指定をまとめて満たす（2026-12-10）。満たせなかった枠の id を返す。
+ *
+ * 各「要求」（位置の枠、または集合の枠の1マス）に、配列のどの位置のタイルを持ってくるかを
+ * 増加路法の二部マッチングで決める。要求は **固定を先に** 積むので、後の要求が固定を
+ * 押し出すことはない（増加路法は一度マッチした要求を外さない）。持ってくる候補の順は
+ * 「自分の位置 → 控え（spareStart 以降）→ その他の位置（昇順）」で、指定を満たしている枠は
+ * なるべく動かさない。最後に、持っていかれた位置へ余ったタイルを昇順に戻して置換を完成させる。
  */
-export function enforceMembership(
-  arr: string[],
-  region: { start: number; count: number },
-  c: SlotConstraint | null,
-  opts?: { lockedIndices?: ReadonlySet<number> }
-): void {
-  if (!c) return;
-  const { start, count } = region;
-  const end = Math.min(start + count, arr.length);
-  const inRegion = (i: number) => i >= start && i < end;
-  const donors: number[] = [];
-  for (let i = 0; i < arr.length; i += 1) {
-    if (!inRegion(i) && !opts?.lockedIndices?.has(i)) donors.push(i);
-  }
-  const allowed = c.allowed;
-  const mustSet = new Set(c.must);
+export function solveSlots(arr: string[], specs: readonly SlotSpec[], spareStart: number): string[] {
+  type Need = { id: string; dest: number; want: Set<string>; fix: boolean };
+  const needs: Need[] = [];
+  const unmet = new Set<string>();
+  const universe = new Set(arr);
+  const coversAll = (s: Set<string>) => [...universe].every((t) => s.has(t));
 
-  // 1) 許されないタイルを区間の外へ出す（交換相手は許される控えを優先）
-  if (allowed) {
-    for (let i = start; i < end; i += 1) {
-      if (allowed.has(arr[i])) continue;
-      const k = donors.findIndex((j) => allowed.has(arr[j]));
-      if (k < 0) continue; // 交換できる相手がいない＝満たせないので据え置き
-      const j = donors[k];
-      [arr[i], arr[j]] = [arr[j], arr[i]];
-      donors.splice(k, 1);
+  for (const sp of specs) {
+    const c = sp.c;
+    if (!c) continue;
+    if (sp.kind === "pos") {
+      if (sp.idx < 0 || sp.idx >= arr.length) continue;
+      const fix = c.must.length > 0;
+      const want = fix ? new Set(c.must) : (c.allowed ?? new Set<string>());
+      if (!fix && coversAll(want)) continue;
+      if (want.size === 0) unmet.add(sp.id);
+      else needs.push({ id: sp.id, dest: sp.idx, want, fix });
+      continue;
+    }
+    const end = Math.min(sp.start + sp.count, arr.length);
+    const region: number[] = [];
+    for (let i = sp.start; i < end; i += 1) region.push(i);
+    const taken = new Set<number>();
+    const pending: string[] = [];
+    for (const t of new Set(c.must)) {
+      // 既に区間に入っている固定はその位置のまま（動かさない）
+      const at = region.find((i) => !taken.has(i) && arr[i] === t);
+      if (at === undefined) pending.push(t);
+      else {
+        taken.add(at);
+        needs.push({ id: sp.id, dest: at, want: new Set([t]), fix: true });
+      }
+    }
+    const mustSet = new Set(c.must);
+    for (const t of pending) {
+      const at = region.find((i) => !taken.has(i) && !mustSet.has(arr[i])) ?? region.find((i) => !taken.has(i));
+      if (at === undefined) {
+        unmet.add(sp.id); // 固定の数が枠より多い
+        continue;
+      }
+      taken.add(at);
+      needs.push({ id: sp.id, dest: at, want: new Set([t]), fix: true });
+    }
+    const allowed = c.allowed;
+    if (allowed && !coversAll(allowed)) {
+      for (const i of region) {
+        if (taken.has(i)) continue;
+        needs.push({ id: sp.id, dest: i, want: allowed, fix: false });
+      }
     }
   }
+  if (needs.length === 0) return [...unmet];
 
-  // 2) 必ず入れるタイルを区間の中へ入れる（既に入っているものは触らない）
-  for (const t of c.must) {
-    let already = false;
-    for (let i = start; i < end; i += 1) if (arr[i] === t) already = true;
-    if (already) continue;
-    const k = donors.findIndex((j) => arr[j] === t);
-    if (k < 0) continue; // プールに無い＝満たせないので据え置き
-    const j = donors[k];
-    let target = -1;
-    for (let i = start; i < end; i += 1) {
-      if (mustSet.has(arr[i])) continue; // 他の固定を押し出さない
-      target = i;
-      break;
+  // 固定を先に（同じ優先度の中は位置の昇順で安定に）
+  const order = needs.map((_, k) => k).sort((a, b) => Number(needs[b].fix) - Number(needs[a].fix) || needs[a].dest - needs[b].dest);
+  const candidates = (n: Need): number[] => {
+    const out: number[] = [];
+    if (n.want.has(arr[n.dest])) out.push(n.dest);
+    for (let j = spareStart; j < arr.length; j += 1) if (j !== n.dest && n.want.has(arr[j])) out.push(j);
+    for (let j = 0; j < Math.min(spareStart, arr.length); j += 1) if (j !== n.dest && n.want.has(arr[j])) out.push(j);
+    return out;
+  };
+  const cands = needs.map(candidates);
+  const srcOwner = new Map<number, number>(); // 持ってくる位置 -> 要求の番号
+  const srcOf = new Map<number, number>(); // 要求の番号 -> 持ってくる位置
+  const tryAssign = (k: number, seen: Set<number>): boolean => {
+    for (const j of cands[k]) {
+      if (seen.has(j)) continue;
+      seen.add(j);
+      const owner = srcOwner.get(j);
+      if (owner === undefined || tryAssign(owner, seen)) {
+        srcOwner.set(j, k);
+        srcOf.set(k, j);
+        return true;
+      }
     }
-    if (target < 0) continue;
-    [arr[target], arr[j]] = [arr[j], arr[target]];
-    donors.splice(k, 1);
+    return false;
+  };
+  for (const k of order) if (!tryAssign(k, new Set())) unmet.add(needs[k].id);
+
+  // 反映は「要求の位置の昇順に、持ってくるタイルと入れ替える」（以前の順次入れ替えと同じ形なので、
+  // 以前から満たせていた指定の出目がなるべく変わらない）。先に置いたタイルは後の入れ替えで動かない
+  // （各要求の持ってくるタイルは別々なので、置き済みの位置が交換相手になることはない）。
+  const where = arr.map((_, i) => i); // 元の位置 -> いまの位置
+  const at = arr.map((_, i) => i); // いまの位置 -> 元の位置
+  const done = [...srcOf.entries()].sort((a, b) => needs[a[0]].dest - needs[b[0]].dest);
+  for (const [k, j] of done) {
+    const d = needs[k].dest;
+    const p = where[j];
+    if (p === d) continue;
+    [arr[d], arr[p]] = [arr[p], arr[d]];
+    const od = at[d];
+    at[d] = j;
+    at[p] = od;
+    where[j] = d;
+    where[od] = p;
   }
+  return [...unmet];
 }
 
 /** そのスロットに指定が1つでも入っているか（UI の鍵マーク用）。 */
