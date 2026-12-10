@@ -1898,6 +1898,9 @@ try {
 
         setActiveResults(loaded.active.map(toRankedResult));
         setUsedResults(loaded.used.map(toRankedResult));
+        // 結果が 0 件の条件はプロファイルを作らない（条件を触るだけで空のプロファイルが増え、件数上限で結果のある条件が
+        // 押し出され得た。見直し M7。Pair の条件プロファイルと同じ扱い）。検索で結果が入ると persistResults が登録する
+        if (loaded.active.length + loaded.used.length === 0) return;
 await upsertProfileToDb(searchKey, {
   algoVersion: SEARCH_ALGO_VERSION,
   evalVersion: EVAL_VERSION,
