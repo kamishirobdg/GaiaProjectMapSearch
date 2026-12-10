@@ -1395,6 +1395,9 @@ setSelectedSeedLabel(String(found.seed ?? ""));
     } catch {
       // ignore
     }
+    // 共有リンクの取り込みは初回だけ。applyTemplateFromId は依存なしの useCallback（安定）で、この effect より後で
+    // 定義されるので依存配列には書けない（書くと描画時に未定義の参照になる）
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // If URL hash/token is present, try to restore placement directly.
@@ -2167,7 +2170,7 @@ const evalCellMark = React.useCallback(
       boxShadow: activeSources.has(sourceId) ? "inset 0 0 0 2px #2b7fe0" : undefined,
     },
   }),
-  [displayResult, lang, onMark, activeSources]
+  [displayBreakdown, lang, onMark, activeSources]
 );
 
 /** EVAL_CELL のスタイルと合成して label へ渡すためのヘルパ。 */

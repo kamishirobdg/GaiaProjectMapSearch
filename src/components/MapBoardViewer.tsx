@@ -331,7 +331,7 @@ export function MapBoardViewer(props: {
   >(null);
 
   // Backward/forward compatible placement list
-  const placementList = (placement ?? placements ?? []) as PlacementItem[];
+  const placementList = React.useMemo(() => (placement ?? placements ?? []) as PlacementItem[], [placement, placements]);
 
   // fit-to-bounds zoom (existing): reduces surrounding pad, does not clip
   const zoomFit = Number.isFinite(zoomProp as number) && (zoomProp as number) > 0 ? (zoomProp as number) : 1;
