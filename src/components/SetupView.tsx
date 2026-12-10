@@ -1304,7 +1304,8 @@ export default function SetupView() {
       }
       let score = Number.NaN;
       try {
-        score = scoreOf(r.input, bulkCriterion, players, lf, evalWeights, undefined, factionPrefArg);
+        // 上位 K は検索・順位表と同じ共有設定（見直し S4。省くと人数＋2 で採点され、検索で入った行と基準がずれていた）
+        score = scoreOf(r.input, bulkCriterion, players, lf, evalWeights, undefined, factionPrefArg, sharedTopK);
       } catch {
         // 壊れた入力は基準値なしで出す（行自体は表示に使える）
       }
@@ -1321,7 +1322,7 @@ export default function SetupView() {
       return (b.saved?.createdAt ?? 0) - (a.saved?.createdAt ?? 0) || (a.seed < b.seed ? -1 : 1);
     });
     return rows;
-  }, [bulkRows, saved, bucketKey, bulkCriterion, players, lf, evalWeights, factionPrefArg]);
+  }, [bulkRows, saved, bucketKey, bulkCriterion, players, lf, evalWeights, factionPrefArg, sharedTopK]);
 
   /** 候補の行の操作（保存・ピン留め・使用済み・削除）。保存していない検索結果はピン留め／使用済みで自動的に保存する */
   const saveRow = React.useCallback(
