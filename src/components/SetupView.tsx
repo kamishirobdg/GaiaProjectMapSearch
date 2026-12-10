@@ -2148,7 +2148,7 @@ ${pickHint}`}
                               {isCurrent ? <span style={{ color: "#3467c4", fontWeight: 700, marginLeft: 6, fontFamily: "inherit" }}>{t.currentBadge}</span> : null}
                             </td>
                             <td style={{ ...bulkTd, textAlign: "right", fontVariantNumeric: "tabular-nums" }}>
-                              {Number.isFinite(r.score) ? Math.round(r.score) : "—"}
+                              {Number.isFinite(r.score) ? Math.round(r.score * 100) / 100 : "—"}
                             </td>
                             <td style={bulkTd}>
                               <div style={{ display: "flex", gap: 4, flexWrap: "wrap" }}>
