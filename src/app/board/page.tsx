@@ -379,6 +379,10 @@ React.useEffect(() => {
     const id = baseTemplateIdFor(players, mapSize);
     return id === "base_3p_9" ? TEMPLATE_BASE_3P_9 : id === "base_3p_8" ? TEMPLATE_BASE_3P_8 : TEMPLATE_BASE_34P;
   }, [which, players, mapSize]);
+  // 共通バーの操作ハンドラが「盤面が変わるか」を判定するための最新値（templateIdRef は templateId の memo の直後で更新）
+  const mapSizeRef = React.useRef<MapSize>(mapSize);
+  mapSizeRef.current = mapSize;
+  const templateIdRef = React.useRef<string>("");
 
   // 基本版の配置方法（p19 方法1/2/3）。検索キーに含める（base のみ）。
   // localStorage 書込みはハンドラのみ（復元effectとの併用禁止ルール）。
@@ -424,10 +428,10 @@ React.useEffect(() => {
       writeSharedPlayers(p);
       writeSharedExpansion(e);
       const newWhich = e === "base" ? "base" : p === 4 ? "4p" : "3p";
-      setWhich((prev) => {
-        if (prev !== newWhich) resetResultsForTemplateChange();
-        return newWhich;
-      });
+      // 盤面（テンプレート）で比べる。which だけだと基本版の縮小盤（3 人）↔ 通常盤（4 人）の切替で初期化されなかった（見直し M10）
+      const newTid = e === "base" ? baseTemplateIdFor(p, mapSizeRef.current) : p === 4 ? "4p_lostFleet" : "3p_lostFleet";
+      if (newTid !== templateIdRef.current) resetResultsForTemplateChange();
+      setWhich(newWhich);
     },
     [resetResultsForTemplateChange]
   );
@@ -1441,6 +1445,7 @@ setSelectedSeedLabel(String(found.seed ?? ""));
   const templateId = React.useMemo(() => {
     return String((template as any).templateId ?? (template as any).id ?? (which === "3p" ? "3p_lostFleet" : "4p_lostFleet"));
   }, [template, which]);
+  templateIdRef.current = templateId;
 
   // Active (unused) persistence capacity per spec: max(TopK, 100).
   const capacityActive = React.useMemo(() => Math.max(keepTop, mapCapacity), [keepTop, mapCapacity]);
