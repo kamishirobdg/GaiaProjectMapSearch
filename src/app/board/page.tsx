@@ -112,6 +112,17 @@ import {
   SEARCH_RESULT_KEEP_MAX,
 } from "./persistence";
 
+/** 検索を始めた時点の条件（保存先のバケツとプロファイルの中身。2026-12-10） */
+type SearchSaveCtx = {
+  key: string;
+  params: unknown;
+  paramsRaw: string;
+  baseKeyRaw: string;
+  templateId: string;
+  keepTop: number;
+  capacity: number;
+};
+
 import { UI_TEXT, type Lang, type UiKey } from "./uiText";
 import { helpContent, type HelpKey } from "./helpText";
 import { HelpPopover, HELP_LABELS } from "@/components/ui/HelpPopover";
@@ -1411,6 +1422,10 @@ setSelectedSeedLabel(String(found.seed ?? ""));
 
   const activePersistedRef = React.useRef<PersistedCandidate[]>([]);
   const usedPersistedRef = React.useRef<PersistedCandidate[]>([]);
+  /** いま画面に出ている条件（searchKeyParams の stableStringify）。検索の保存時に「まだ同じ条件か」を見る（2026-12-10） */
+  const currentParamsRawRef = React.useRef("");
+  /** 連続検索が毎回いまの条件で回るよう、最新の handleGenerateRank を呼ぶ（2026-12-10） */
+  const generateRankRef = React.useRef<() => Promise<void>>(async () => {});
   React.useEffect(() => {
     activePersistedRef.current = activePersisted;
   }, [activePersisted]);
@@ -1758,6 +1773,8 @@ try {
       // Note: trials/TopK/seedStart are execution settings, not part of the condition key.
     };
   }, [templateId, isBase, placementMethod, keyHard, keySoft]);
+  currentParamsRawRef.current = stableStringify(searchKeyParams);
+  generateRankRef.current = handleGenerateRank;
   const baseKeyParams = React.useMemo(() => {
     // Same condition identity excluding version fields. TopK is intentionally excluded per spec.
     return {
@@ -2315,7 +2332,7 @@ async function handleToggleContinuous() {
   try {
     while (!stopContinuousRef.current) {
       setContinuousRun((n) => n + 1);
-      await handleGenerateRank();
+      await generateRankRef.current();
       await nextFrame();
     }
   } finally {
@@ -2384,6 +2401,17 @@ async function handleGenerateRank() {
       // 切り替わりで待ち行列を消化）ので v1.6.7 で廃止（案 (b)）。失うのは最後の 1 回分だけなので、
       // 連続検索は検索件数を小さくして回す。保存は直列化し、最後の保存が必ず最後に走る
       const key = searchKey ?? (await sha256Hex(stableStringify(searchKeyParams)));
+      // 検索中に条件（評価指数・人数・拡張・種族優遇など）を変えられても、この回の結果は開始時の条件の
+      // バケツへ入れ、画面がその条件のときだけ一覧を更新する（2026-12-10。以前は別条件の候補が混ざった）
+      const ctx: SearchSaveCtx = {
+        key,
+        params: searchKeyParams,
+        paramsRaw: stableStringify(searchKeyParams),
+        baseKeyRaw: stableStringify(baseKeyParams),
+        templateId,
+        keepTop,
+        capacity: capacityActive,
+      };
       // 検索を実行した条件を探索プロファイルの Map 部として登録する（無ければ「既定」を作る。2026-10-16）。
       bindMapToActiveProfile({ searchKey: key, paramsRaw: stableStringify(searchKeyParams), templateId }, DEFAULT_PROFILE_NAME[lang]);
       const toMapped = (list: any[]): RankedResult[] =>
@@ -2397,7 +2425,7 @@ async function handleGenerateRank() {
       let persistChain: Promise<void> = Promise.resolve();
       let lastSnapshot: any[] | null = null;
       const enqueuePersist = (list: any[]) => {
-        persistChain = persistChain.then(() => persistResults(key, toMapped(list), false)).catch((e) => console.warn("[board] partial save failed:", e));
+        persistChain = persistChain.then(async () => { await persistResults(ctx, toMapped(list), false); }).catch((e) => console.warn("[board] partial save failed:", e));
       };
       const onHidden = () => {
         if (document.visibilityState === "hidden" && lastSnapshot && lastSnapshot.length > 0) enqueuePersist(lastSnapshot);
@@ -2441,14 +2469,14 @@ async function handleGenerateRank() {
 
       const mappedFinal: RankedResult[] = toMapped(best);
       await persistChain;
-      await persistResults(key, mappedFinal, true);
+      const shown = await persistResults(ctx, mappedFinal, true);
 
       if ((diagnostics as any)?.hardFailBy) setHardFailBy((diagnostics as any).hardFailBy);
 
       if (!stopped) setProgressCurrent(trials);
       setProgressBest(mappedFinal.length > 0 ? mappedFinal[0].score : null);
 
-      if (mappedFinal.length > 0) {
+      if (shown && mappedFinal.length > 0) {
         setSelectedPlacement(mappedFinal[0].placement ?? null);
         setSelectedSeedLabel(String(mappedFinal[0].seed));
         setSeed(String(mappedFinal[0].seed));
@@ -2466,9 +2494,12 @@ async function handleGenerateRank() {
    * 検索結果を結果バケツへ保存して画面の一覧を更新する。final のときだけ先頭の候補を選択する
    * （途中保存で表示中の盤面が切り替わらないように）
    */
-  async function persistResults(key: string, mappedFinal: RankedResult[], final: boolean) {
+  async function persistResults(ctx: SearchSaveCtx, mappedFinal: RankedResult[], final: boolean): Promise<boolean> {
 {
+  const { key } = ctx;
   const now = Date.now();
+  // 画面がまだ検索を始めた条件か。違えば画面の一覧（別条件）とは混ぜず、そのバケツを DB から読んでマージする
+  const isCurrent = currentParamsRawRef.current === ctx.paramsRaw;
 
   const incoming: PersistedCandidate[] = mappedFinal.map((r) => {
     const placementHash = String((r as any).placementHash ?? computePlacementHash((r as any).placement ?? []));
@@ -2488,21 +2519,24 @@ async function handleGenerateRank() {
     };
   });
 
-  const merged = mergeCandidates(key, activePersistedRef.current, usedPersistedRef.current, incoming, capacityActive);
+  const existing = isCurrent ? { active: activePersistedRef.current, used: usedPersistedRef.current } : await loadFromDb(key, ctx.capacity);
+  const merged = mergeCandidates(key, existing.active, existing.used, incoming, ctx.capacity);
   await saveMergeToDb(key, merged);
   await upsertProfileToDb(key, {
-    baseKeyRaw: stableStringify(baseKeyParams),
+    baseKeyRaw: ctx.baseKeyRaw,
     algoVersion: SEARCH_ALGO_VERSION,
     evalVersion: EVAL_VERSION,
-    templateId,
-    paramsRaw: stableStringify(searchKeyParams),
-    params: searchKeyParams as any,
+    templateId: ctx.templateId,
+    paramsRaw: ctx.paramsRaw,
+    params: ctx.params as any,
     activeCount: merged.active.length,
     usedCount: merged.used.length,
-    lastTopK: keepTop,
+    lastTopK: ctx.keepTop,
     updatedAt: Date.now(),
   });
   refreshProfiles();
+  // 保存の間に条件が変わっていたら、画面（別条件の一覧と searchKey）には触れない
+  if (!isCurrent || currentParamsRawRef.current !== ctx.paramsRaw) return false;
 
   // Running a search counts as "using" this condition: make it the profile
   // restored on next launch (auto-apply reads LAST_APPLIED_SEARCHKEY first).
@@ -2511,7 +2545,7 @@ async function handleGenerateRank() {
   } catch {}
 
   setSearchKey(key);
-  setSearchKeyRaw(stableStringify(searchKeyParams));
+  setSearchKeyRaw(ctx.paramsRaw);
 
   setActivePersisted(merged.active);
   setUsedPersisted(merged.used);
@@ -2530,6 +2564,7 @@ async function handleGenerateRank() {
     setSelectedSeedLabel(String(top.seed));
     setSeed(String(top.seed));
   }
+  return true;
 }
   }
 
