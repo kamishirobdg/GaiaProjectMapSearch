@@ -29,7 +29,7 @@
   `scripts/gen_*_table.py --emit-file` で作り直す）。手順は `data/weights/README.md`。
 - 値は **VP 換算**（そのタイルを取れたら何点分か）。合計は最後に
   `SETUP_SCORE_DIVISOR`（`src/gaia/eval/setupWeights.ts`。いまは28）で割られ、
-  種族あたり100前後になる。
+  種族あたり 133〜193 になる（2026-12-10、`_probe_score_range.ts` の 4 人 LF。狙いの「100前後」より大きい）。
 - **値の入力は 2026-09-19 に全表で一巡完了**（ユーザー確認）。以後は `/weights` の差分で
   直すだけ。CSV に雛形は残っていない（同値の列があっても意図どおり。HANDOFF.md 参照）。
 - **値を変えたら影響力を測り直す**（`_probe_category_influence.ts`）。
