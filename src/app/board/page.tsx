@@ -303,12 +303,13 @@ React.useEffect(() => {
   } catch {}
 }, []);
 
-// persist language
-React.useEffect(() => {
+// persist language（書き込みは操作ハンドラだけ。復元 effect と書き込み effect の併用は Strict Mode で既定値が上書きされる。見直し M8）
+const changeLang = React.useCallback((l: Lang) => {
+  setLang(l);
   try {
-    localStorage.setItem("gaia_ui_lang", lang);
+    localStorage.setItem("gaia_ui_lang", l);
   } catch {}
-}, [lang]);
+}, []);
 
 const isNarrow = useIsNarrow(1180);
 
@@ -493,12 +494,7 @@ React.useEffect(() => {
   } catch {}
 }, []);
 
-// persist seed mode
-React.useEffect(() => {
-  try {
-    localStorage.setItem("gaia_search_seed_mode", seedMode);
-  } catch {}
-}, [seedMode]);
+// 種のモードは画面から変えないので書き込まない（書き込み effect は復元前の既定値で上書きし得た。見直し M8）
 
 
 
@@ -1221,11 +1217,13 @@ return (savedProfiles ?? []).filter((p) => {
     } catch {}
   }, []);
 
-  React.useEffect(() => {
+  // 書き込みは入力欄のハンドラだけ（見直し M8）
+  const changeTrials = React.useCallback((n: number) => {
+    setTrials(n);
     try {
-      localStorage.setItem("gaia_search_trials", String(trials));
+      localStorage.setItem("gaia_search_trials", String(n));
     } catch {}
-  }, [trials]);
+  }, []);
 
   const [busy, setBusy] = React.useState(false);
   const [errorMsg, setErrorMsg] = React.useState<string | null>(null);
@@ -3043,7 +3041,7 @@ const handleDeleteUsed = React.useCallback(
         expansion={expansion}
         onSelect={applySharedSelection}
         lang={lang}
-        onLang={setLang}
+        onLang={changeLang}
         mapSize={mapSize}
         onMapSize={applyMapSize}
       />
@@ -3752,7 +3750,7 @@ const handleDeleteUsed = React.useCallback(
                   value={trials}
                   min={1}
                   max={200000}
-                  onChange={(e) => setTrials(Math.max(1, Math.min(200000, Number(e.target.value) || 1)))}
+                  onChange={(e) => changeTrials(Math.max(1, Math.min(200000, Number(e.target.value) || 1)))}
                   style={{ width: 100 }}
                 />
               </label>
