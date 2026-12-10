@@ -32,8 +32,9 @@ self.onmessage = (ev: MessageEvent<StartMsg | StopMsg>) => {
   if (msg?.type !== "start") return;
   const { runId, args, stopSAB } = msg as StartMsg;
   currentRunId = runId;
+  // SAB は実行ごとに新しく作られる（初期値 0）ので、ここで 0 に戻さない。戻すと、ワーカーが start を
+  // 受け取る前に押された停止が消える（2026-12-10）。
   stopFlag = stopSAB ? new Int32Array(stopSAB) : null;
-  if (stopFlag) Atomics.store(stopFlag, 0, 0);
 
   let acc: SetupSearchHit[] = [];
   let chunks = 0;

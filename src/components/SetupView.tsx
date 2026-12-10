@@ -28,7 +28,7 @@ import {
   upsertConditionProfile,
   type ConditionProfile,
 } from "@/lib/conditionProfiles";
-import { STORE_SETUP_PROFILES, isDbUpgradeBlocked } from "@/app/board/persistence";
+import { STORE_SETUP_PROFILES, isDbUpgradeBlocked, stableStringify } from "@/app/board/persistence";
 import { DEFAULT_SETUP_WEIGHTS, isDefaultWeights, type SetupWeights } from "@/gaia/eval/setupWeights";
 import { copyText, decodeSetupToken, setupShareUrl } from "@/lib/setupShare";
 import GlobalBar from "@/components/GlobalBar";
@@ -775,6 +775,8 @@ export default function SetupView() {
    * （中止ボタンで止めた場合は世代が同じなので、そこまでの上位が画面に出る）。
    */
   const bulkGenRef = React.useRef(0);
+  /** 順位表の読み直しの合図（検索中に条件が変わって結果を直接出せなかったとき、マージ後に引き直す） */
+  const [rankReload, setRankReload] = React.useState(0);
   /** 面（経済調整タイル・得点ボード拡張部）の選択パネル。 */
   const [facePicker, setFacePicker] = React.useState<"econ" | "ext" | null>(null);
   /** どのスロットの指定パネルを開いているか。 */
@@ -908,12 +910,15 @@ export default function SetupView() {
   /** 上位 K（共有設定、帯の入力欄。未設定なら 人数＋2） */
   const sharedTopK = useSharedTopK();
   /** criterionScore へ渡す形。指定が無ければ undefined＝素通り。 */
+  // 中身で memo する（2026-12-10）。検索開始時の bindSetupToActiveProfile でプロファイルが作り直されると
+  // 優遇の中身が同じでも別オブジェクトになり、下の読み直し effect が始めたばかりの検索を止めていた。
+  const factionPrefKey = stableStringify(activeSearchProfile?.factionPref ?? {});
   const factionPrefArg = React.useMemo<FactionPref | undefined>(() => {
-    const pref = activeSearchProfile?.factionPref ?? {};
+    const pref = JSON.parse(factionPrefKey) as Record<string, number>;
     return Object.keys(pref).length > 0
       ? { w: SETUP_FACTION_PREF_W, byFaction: pref as Partial<Record<FactionId, number>> }
       : undefined;
-  }, [activeSearchProfile]);
+  }, [factionPrefKey]);
 
   /**
    * いまの「条件」。シードだけを除いたビルド入力＋評価指数（2026-07-30）。
@@ -1141,7 +1146,7 @@ export default function SetupView() {
     return () => {
       alive = false;
     };
-  }, [bucketKey, bulkCriterion, players, lf, evalWeights, factionPrefArg, sharedTopK]);
+  }, [bucketKey, bulkCriterion, players, lf, evalWeights, factionPrefArg, sharedTopK, rankReload]);
 
   const handleBulkSearch = React.useCallback(() => {
     if (bulkBusy) {
@@ -1199,8 +1204,12 @@ export default function SetupView() {
           cap: BULK_TOP_N,
         })
           .then((rows) => {
-            // マージ中に条件・基準を変えられていたら、その表示を壊さない。
-            if (bulkGenRef.current !== myGen) return;
+            // マージ中に条件・基準を変えられていたら、その表示を壊さない。結果は開始時の条件のバケツへ
+            // 入っているので、いまの条件で順位表を引き直す（同じバケツなら今回の結果も出る。2026-12-10）。
+            if (bulkGenRef.current !== myGen) {
+              setRankReload((n) => n + 1);
+              return;
+            }
             setBulkRows(rows);
           })
           .catch(() => {
