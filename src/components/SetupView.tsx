@@ -994,8 +994,9 @@ export default function SetupView() {
     const noRules =
       su.extensionFaceMode === undefined &&
       su.econFaceMode === undefined &&
-      JSON.stringify(su.tileRules ?? defaultAdvancedTileRules()) ===
-        JSON.stringify(defaultAdvancedTileRules());
+      // 指定が空の条件は tileRules を省いて保存されるので、無い ＝ 指定なし（既定ではない。見直し S6）。比較はキーの順に
+      // 依らない stableStringify（見直し S7）
+      stableStringify(su.tileRules ?? {}) === stableStringify(defaultAdvancedTileRules());
     const w = (params as any)?.evalWeights;
     return noRules && (!w || isDefaultWeights({ ...DEFAULT_SETUP_WEIGHTS, ...w }));
   }, []);
@@ -1051,7 +1052,7 @@ export default function SetupView() {
       parts.push(`${t.players}${su.playerCount ?? 4}`);
       // いまの指定はこちら（全スロット共通のタイル指定）。除外は既定との差を数える
       // （countTileRules のコメント参照）。
-      const nTile = countTileRules(su.tileRules as TileRules | undefined, defaultAdvancedTileRules());
+      const nTile = countTileRules((su.tileRules ?? {}) as TileRules, defaultAdvancedTileRules());
       if (nTile.fix > 0) parts.push(`${t.modeFix}${nTile.fix}`);
       if (nTile.candidate > 0) parts.push(`${t.modeCandidate}${nTile.candidate}`);
       if (nTile.exclude > 0) parts.push(`${t.modeExclude}${nTile.exclude}`);

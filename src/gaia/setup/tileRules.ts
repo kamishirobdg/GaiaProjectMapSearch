@@ -186,13 +186,14 @@ export function hasRule(rules: TileRules | undefined, slotId: string): boolean {
  *
  * 既定値を引数で受けるのは、この module が buildSetup.ts へ依存しないようにするため
  * （buildSetup 側がこの module を読んでいるので、import すると循環する）。
- * rules が undefined＝保存時に指定が空だった条件なので、既定とみなして差0にする。
+ * 指定が空の条件は保存時に tileRules を省く（buildInput）ので、呼び出し側は undefined を {}（指定なし）として渡す
+ * （以前は「既定」とみなして差 0 にしており、既定の除外を外した条件が「既定」と表示されていた。見直し S6）。
  */
 export function countTileRules(
   rules: TileRules | undefined,
   defaults: TileRules
 ): { fix: number; candidate: number; exclude: number } {
-  const tr = rules ?? defaults;
+  const tr = rules ?? {};
   let fix = 0;
   let candidate = 0;
   let exclude = 0;

@@ -228,9 +228,11 @@ describe("setTileRule", () => {
 describe("countTileRules", () => {
   const DEF = defaultAdvancedTileRules();
 
-  it("既定そのまま／未設定はどれも0", () => {
+  it("既定そのままはどれも0。未設定は指定なし（既定の除外をすべて外したぶんの差。見直し S6）", () => {
+    const n = Object.values(DEF).reduce((s, byTile) => s + Object.keys(byTile).length, 0);
     expect(countTileRules(DEF, DEF)).toEqual({ fix: 0, candidate: 0, exclude: 0 });
-    expect(countTileRules(undefined, DEF)).toEqual({ fix: 0, candidate: 0, exclude: 0 });
+    expect(countTileRules(undefined, DEF)).toEqual({ fix: 0, candidate: 0, exclude: n });
+    expect(countTileRules({}, DEF)).toEqual({ fix: 0, candidate: 0, exclude: n });
   });
 
   it("固定と候補は素の件数を数える", () => {
