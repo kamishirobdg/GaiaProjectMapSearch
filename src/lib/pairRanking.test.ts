@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { groupPairRows, mergePairRows, pairMapKey, pairRankKeyOf, pairRowId, primaryOf, unexploredOf, type PairRow } from "./pairRanking";
+import { groupPairRows, mergePairRows, normalizePairConditionKey, pairMapKey, pairRankKeyOf, pairRowId, primaryOf, unexploredOf, type PairRow } from "./pairRanking";
 import { DEFAULT_SETUP_WEIGHTS } from "@/gaia/eval/setupWeights";
 
 function row(mapHash: string, seed: string, score: number, extra: Partial<PairRow> = {}): PairRow {
@@ -61,5 +61,19 @@ describe("pairRankKeyOf（Map の条件・優遇・K・合算比も鍵に。見�
     const rows: PairRow[] = Array.from({ length: 15 }, (_, i) => row("m", String(i), i));
     expect(mergePairRows([], rows, "mapToSetup").keep).toHaveLength(10);
     expect(mergePairRows([], rows, "mapToSetup", 15).keep).toHaveLength(15);
+  });
+});
+
+describe("normalizePairConditionKey（セットアップ → マップの鍵から setupSource を省く。見直し P8）", () => {
+  it("setupToMap だけ setupSource を落とす。冪等、mapToSetup と壊れた鍵はそのまま", () => {
+    const a = JSON.stringify({ criterion: "topBalance", lf: true, pairDir: "setupToMap", players: 4, setupSource: "saved" });
+    const b = JSON.stringify({ criterion: "topBalance", lf: true, pairDir: "setupToMap", players: 4, setupSource: "random" });
+    const n = normalizePairConditionKey(a);
+    expect(n).toBe(normalizePairConditionKey(b));
+    expect(n).not.toContain("setupSource");
+    expect(normalizePairConditionKey(n)).toBe(n);
+    const m = JSON.stringify({ pairDir: "mapToSetup", setupSource: "saved" });
+    expect(normalizePairConditionKey(m)).toBe(m);
+    expect(normalizePairConditionKey("legacy")).toBe("legacy");
   });
 });

@@ -31,6 +31,7 @@ import {
   STORE_PAIR_MAPS,
   STORE_PAIR_ROWS,
   STORE_PAIR_SAVED,
+  STORE_LIST_PROFILES,
 } from "@/app/board/persistence";
 
 export type PairDirKey = "mapToSetup" | "setupToMap";
@@ -313,6 +314,47 @@ function rankKeyOfOldConditionKey(conditionKey: string): string | null {
   const o = parseJson<{ players: number; lf: boolean; criterion: RecommendCriterion; evalWeights: SetupWeights }>(conditionKey);
   if (!o || typeof o !== "object") return null;
   return pairRankKeyOf({ players: o.players, lf: o.lf, criterion: o.criterion, evalWeights: o.evalWeights, dir: "mapToSetup" });
+}
+
+/**
+ * Pair の条件の鍵（stableStringify(conditionParams)）を正規化する。セットアップ → マップでは「セットアップの探し方」
+ * （setupSource）を使わないので省く（見直し P8。ランダム / 保存済みで保存した組のバケツが割れていた）。冪等。
+ */
+export function normalizePairConditionKey(key: string): string {
+  try {
+    const p = JSON.parse(key) as Record<string, unknown> | null;
+    if (p && typeof p === "object" && p.pairDir === "setupToMap" && "setupSource" in p) {
+      const { setupSource: _drop, ...rest } = p; // eslint-disable-line @typescript-eslint/no-unused-vars
+      return stableStringify(rest);
+    }
+  } catch {
+    // 古い形式の鍵はそのまま
+  }
+  return key;
+}
+
+/** 保存した組と Pair の条件プロファイルの鍵を normalizePairConditionKey で揃える（起動時。移すものが無ければ何もしない） */
+export async function migratePairConditionKeys(): Promise<void> {
+  try {
+    const db = await openDb();
+    const saved = await idbGetAllFromStore<PairSavedRow>(db, STORE_PAIR_SAVED);
+    const movedSaved = saved.filter((r) => normalizePairConditionKey(r.conditionKey) !== r.conditionKey).map((r) => ({ ...r, conditionKey: normalizePairConditionKey(r.conditionKey) }));
+    if (movedSaved.length > 0) await idbPutAll(db, STORE_PAIR_SAVED, movedSaved);
+    type Profile = { key: string; params: Record<string, unknown> | null; updatedAt: number };
+    const profiles = await idbGetAllFromStore<Profile>(db, STORE_LIST_PROFILES);
+    const stale = profiles.filter((p) => normalizePairConditionKey(p.key) !== p.key);
+    if (stale.length === 0) return;
+    const byKey = new Map(profiles.filter((p) => !stale.includes(p)).map((p) => [p.key, p]));
+    for (const p of stale.slice().sort((a, b) => a.updatedAt - b.updatedAt)) {
+      const key = normalizePairConditionKey(p.key);
+      const { setupSource: _drop, ...params } = p.params ?? {}; // eslint-disable-line @typescript-eslint/no-unused-vars
+      byKey.set(key, { ...(byKey.get(key) ?? {}), ...p, key, params });
+    }
+    await idbDeleteByIds(db, STORE_LIST_PROFILES, stale.map((p) => p.key));
+    await idbPutAll(db, STORE_LIST_PROFILES, [...byKey.values()].filter((p) => stale.some((s) => normalizePairConditionKey(s.key) === p.key)));
+  } catch {
+    // DB が使えないときは次回
+  }
 }
 
 /**

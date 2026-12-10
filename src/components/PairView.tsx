@@ -104,6 +104,7 @@ import {
   pairMapKey,
   pairMapRowOf,
   pairRankKeyOf,
+  migratePairConditionKeys,
   pairRowId,
   placementOfMapRow,
   savePairRows,
@@ -558,7 +559,8 @@ export default function PairView() {
   }, []);
 
   const conditionParams = React.useMemo(
-    () => ({ players, lf: expansion === "lostFleet", pairDir, setupSource, criterion, evalWeights }),
+    // セットアップ → マップは「セットアップの探し方」を使わないので鍵に入れない（見直し P8。既存の鍵は migratePairConditionKeys で移す）
+    () => ({ players, lf: expansion === "lostFleet", pairDir, ...(pairDir === "mapToSetup" ? { setupSource } : {}), criterion, evalWeights }),
     [players, expansion, pairDir, setupSource, criterion, evalWeights]
   );
   const conditionKey = React.useMemo(() => conditionKeyOf(conditionParams), [conditionParams]);
@@ -735,7 +737,9 @@ export default function PairView() {
     try {
       if (localStorage.getItem(LS_SHOW_PLAYED) === "1") setShowPlayed(true);
     } catch {}
-    void migratePairLocalStorage().then(() => reloadPools());
+    void migratePairLocalStorage()
+      .then(() => migratePairConditionKeys())
+      .then(() => Promise.all([reloadPools(), refreshProfiles()]));
     // 共有されたセット（?h=&t=&s=）を捕捉して URL を浄化
     try {
       if (!pairCapturedRef.current) {
@@ -762,7 +766,7 @@ export default function PairView() {
     } catch {
       // ignore
     }
-  }, [reloadPools]);
+  }, [reloadPools, refreshProfiles]);
 
   const sectorById = React.useMemo(() => buildSectorLookup(getAllSectors() as any), []);
   const sectorImgById = React.useMemo(() => buildSectorImgById(), []);
