@@ -828,6 +828,16 @@ export default function SetupView() {
     if (ef === "random" || ef === "vp25" || ef === "shuttle") setExtFaceMode(ef);
     const ec = lsGet(LS.econFace);
     if (ec === "random" || ec === "A" || ec === "B") setEconFaceMode(ec);
+    // タイル指定（2026-07-31 に ruleModes の復元と一緒に消え、リロードで既定に戻っていた。見直し S3）
+    try {
+      const raw = lsGet(LS.tileRules);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) setTileRules(parsed as TileRules);
+      }
+    } catch {
+      // ignore
+    }
     const bt = Number(lsGet(LS.bulkTrials));
     if (Number.isFinite(bt) && bt >= 1) setBulkTrials(Math.min(BULK_TRIALS_MAX, Math.floor(bt)));
     const bc = lsGet(LS.bulkCriterion);
