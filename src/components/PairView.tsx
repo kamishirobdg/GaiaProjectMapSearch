@@ -422,6 +422,8 @@ const LS_SRC = "gaia_list_setup_source";
 const LS_SETUP = "gaia_list_pair_setup";
 const LS_TILE_MODE = "gaia_tile_mode";
 const LS_MAP = "gaia_list_pair_map";
+/** マップの選択肢の「（マップなし）」。空文字だと「未選択」と区別できず、先頭のマップへ戻されていた（見直し P6） */
+const NO_MAP_ID = "__none__";
 const LS_CRITERION = "gaia_list_criterion";
 /** 狭い幅のタブ（Map の gaia_board_narrow_tab と同型） */
 const LS_NARROW_TAB = "gaia_pair_narrow_tab";
@@ -791,6 +793,7 @@ export default function PairView() {
   }, [allSetups, showPlayed]);
 
   React.useEffect(() => {
+    if (pairMapId === NO_MAP_ID) return;
     if (selectableMaps.length > 0 && !selectableMaps.some((m) => m.id === pairMapId)) setPairMapId(selectableMaps[0].id);
   }, [selectableMaps, pairMapId]);
   React.useEffect(() => {
@@ -1839,7 +1842,7 @@ export default function PairView() {
                             }}
                             style={{ maxWidth: 260 }}
                           >
-                            <option value="">{t.pairNoMap}</option>
+                            <option value={NO_MAP_ID}>{t.pairNoMap}</option>
                             {selectableMaps.map((c) => (
                               <option key={c.id} value={c.id}>
                                 {c.pinned ? "📌 " : ""}
