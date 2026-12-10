@@ -809,8 +809,20 @@ export default function PairView() {
     return { players, lf: expansion === "lostFleet" };
   }, [pairDir, selectableSetups, pairSetupId, activeSearchProfile, players, expansion]);
   const rankingKey = React.useMemo(
-    () => pairRankKeyOf({ players: rankSettings.players, lf: rankSettings.lf, criterion, evalWeights, dir: pairDir }),
-    [rankSettings, criterion, evalWeights, pairDir]
+    () =>
+      pairRankKeyOf({
+        players: rankSettings.players,
+        lf: rankSettings.lf,
+        criterion,
+        evalWeights,
+        dir: pairDir,
+        // Map の条件・種族優遇・上位 K・合算比が違えば別の順位表・探索済み（見直し P9、2026-12-10 ユーザー確定）
+        mapKey: activeSearchProfile?.map?.searchKey ?? null,
+        factionPref,
+        topK: sharedTopK,
+        blend: scoreBlend,
+      }),
+    [rankSettings, criterion, evalWeights, pairDir, activeSearchProfile, factionPref, sharedTopK, scoreBlend]
   );
   const rankingHere = React.useMemo(() => pairData.rows.filter((r) => r.rankKey === rankingKey), [pairData.rows, rankingKey]);
 
@@ -1383,7 +1395,8 @@ export default function PairView() {
 
     const mergeFresh = async (fresh: PairRankRow[], maps: PairMapRow[]) => {
       if (fresh.length === 0) return;
-      await savePairRows(forRankKey, dir, fresh, maps);
+      // マップ → セットアップは主（マップ）ごとに上位 L 組を残す（L が 10 を超えても切らない。見直し P7）
+      await savePairRows(forRankKey, dir, fresh, maps, dir === "mapToSetup" ? forL : undefined);
       await reloadPairData();
     };
     const runMapSearch = async () => {

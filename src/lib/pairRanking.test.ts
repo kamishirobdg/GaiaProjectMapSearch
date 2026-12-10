@@ -43,3 +43,23 @@ describe("pairRanking（順位表: 主ごとに上位 N 組、主は M 件）", 
     expect(pairRankKeyOf({ ...base, dir: "mapToSetup" })).not.toBe(pairRankKeyOf({ ...base, dir: "setupToMap" }));
   });
 });
+
+describe("pairRankKeyOf（Map の条件・優遇・K・合算比も鍵に。見直し P9）/ mergePairRows の主ごとの件数（P7）", () => {
+  const base = { players: 4, lf: true, criterion: "topBalance" as const, evalWeights: DEFAULT_SETUP_WEIGHTS, dir: "mapToSetup" as const };
+  it("既定・空の値は省く（鍵が同じ）", () => {
+    const k = pairRankKeyOf(base);
+    expect(pairRankKeyOf({ ...base, mapKey: null, factionPref: { terrans: 0 }, topK: null, blend: { map: 1, setup: 1 } })).toBe(k);
+  });
+  it("Map の条件・優遇・K・合算比が違えば別の鍵", () => {
+    const k = pairRankKeyOf({ ...base, mapKey: "a" });
+    expect(pairRankKeyOf({ ...base, mapKey: "b" })).not.toBe(k);
+    expect(pairRankKeyOf({ ...base, mapKey: "a", factionPref: { terrans: 1 } })).not.toBe(k);
+    expect(pairRankKeyOf({ ...base, mapKey: "a", topK: 5 })).not.toBe(k);
+    expect(pairRankKeyOf({ ...base, mapKey: "a", blend: { map: 2, setup: 1 } })).not.toBe(k);
+  });
+  it("主ごとの件数を指定すると 10 を超えて残す", () => {
+    const rows: PairRow[] = Array.from({ length: 15 }, (_, i) => row("m", String(i), i));
+    expect(mergePairRows([], rows, "mapToSetup").keep).toHaveLength(10);
+    expect(mergePairRows([], rows, "mapToSetup", 15).keep).toHaveLength(15);
+  });
+});

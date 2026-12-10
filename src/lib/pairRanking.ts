@@ -9,15 +9,17 @@
 //   pair_rows     順位表の行。鍵 `${rankKey}|${mapKey}|${seed}`。盤面は mapKey で参照、セットアップは入力（60 バイト前後）
 //   pair_explored 探索済みの件数。鍵 `${rankKey}|${mapKey}`
 //   pair_saved    保存した組。鍵 id、盤面は mapKey で参照
-// rankKey ＝ hashString(stableStringify({ players, lf, criterion, evalWeights, dir }))（8 桁。探索の向きごとに別の順位表）。
+// rankKey ＝ hashString(stableStringify({ players, lf, criterion, evalWeights, dir, mapKey, factionPref, topK, blend }))（8 桁。探索の向きごとに別の順位表）。
+// mapKey（Map の条件の検索キー）・種族優遇・上位 K・合算比は 2026-12-10 から（見直し P9、ユーザー確定「鍵に入れる」）。既定・空のときは省く。
 // 1 行 200 バイト前後、盤面 330 バイト前後。双方向 500 組 ＋ 盤面 100 枚で 0.25MB ほど。
 //
 // 順位表の形（ユーザー確定 2026-10-17）: 「主」（マップ → セットアップならマップ、セットアップ → マップならセットアップ）ごとに
-// 上位 PAIR_PER_PRIMARY（10）組、主は PAIR_PRIMARIES（50）件まで。候補一覧は主ごとに 1 行（最良の相手）で、詳細で別の相手を選べる。
+// 上位 PAIR_PER_PRIMARY（10）組、主は PAIR_PRIMARIES（50）件まで。マップ → セットアップの連続探索は主ごとに上位 L 組（2026-12-10、見直し P7）。候補一覧は主ごとに 1 行（最良の相手）で、詳細で別の相手を選べる。
 
 import type { BuildSetupInput } from "@/gaia/setup/buildSetup";
 import type { RecommendCriterion } from "@/gaia/eval/factionEval";
 import type { SetupWeights } from "@/gaia/eval/setupWeights";
+import { DEFAULT_SCORE_BLEND, type ScoreBlend } from "@/gaia/eval/scoreBlend";
 import { decodePlacementToken, encodePlacementToken, hashString } from "@/gaia/ssot/placementHash";
 import {
   idbDeleteByIds,
@@ -98,8 +100,31 @@ export function pairRowId(rankKey: string, mapKey: string, seed: string): string
 export function pairExploredKey(rankKey: string, mapKey: string): string {
   return `${rankKey}|${mapKey}`;
 }
-export function pairRankKeyOf(p: { players: number; lf: boolean; criterion: RecommendCriterion; evalWeights: SetupWeights; dir: PairDirKey }): string {
-  return hashString(stableStringify(p));
+export function pairRankKeyOf(p: {
+  players: number;
+  lf: boolean;
+  criterion: RecommendCriterion;
+  evalWeights: SetupWeights;
+  dir: PairDirKey;
+  /** Map の条件の検索キー（探索プロファイルの Map 部） */
+  mapKey?: string | null;
+  factionPref?: Record<string, number>;
+  /** 共有の上位 K（未設定 ＝ null） */
+  topK?: number | null;
+  blend?: ScoreBlend;
+}): string {
+  const { mapKey, factionPref, topK, blend, ...base } = p;
+  const pref = Object.fromEntries(Object.entries(factionPref ?? {}).filter(([, v]) => Number(v) !== 0));
+  const isDefaultBlend = !blend || (blend.map === DEFAULT_SCORE_BLEND.map && blend.setup === DEFAULT_SCORE_BLEND.setup);
+  return hashString(
+    stableStringify({
+      ...base,
+      ...(mapKey ? { mapKey } : {}),
+      ...(Object.keys(pref).length > 0 ? { factionPref: pref } : {}),
+      ...(topK != null ? { topK } : {}),
+      ...(isDefaultBlend ? {} : { blend: { map: blend.map, setup: blend.setup } }),
+    })
+  );
 }
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export function pairMapRowOf(tid: string, hash: string, placement: any[], searchKey: string, score: number): PairMapRow {
@@ -196,12 +221,12 @@ export async function upsertPairMaps(maps: PairMapRow[]): Promise<void> {
 }
 
 /** 順位表へマージ（主ごと上位 perPrimary、主 primaries 件）。盤面も登録する */
-export async function savePairRows(rankKey: string, dir: PairDirKey, fresh: PairRow[], maps: PairMapRow[]): Promise<void> {
+export async function savePairRows(rankKey: string, dir: PairDirKey, fresh: PairRow[], maps: PairMapRow[], perPrimary: number = PAIR_PER_PRIMARY): Promise<void> {
   await upsertPairMaps(maps);
   const db = await openDb();
   const all = await idbGetAllFromStore<PairRow>(db, STORE_PAIR_ROWS);
   const mine = all.filter((r) => r.rankKey === rankKey);
-  const { keep, dropIds } = mergePairRows(mine, fresh, dir);
+  const { keep, dropIds } = mergePairRows(mine, fresh, dir, perPrimary);
   await idbDeleteByIds(db, STORE_PAIR_ROWS, dropIds);
   await idbPutAll(db, STORE_PAIR_ROWS, keep);
   await pruneUnreferencedMaps(db);
