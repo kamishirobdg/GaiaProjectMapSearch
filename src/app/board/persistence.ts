@@ -197,6 +197,7 @@ let _dbPromise: Promise<IDBDatabase> | null = null;
 export function openDb(): Promise<IDBDatabase> {
   if (_dbPromise) return _dbPromise;
 
+  let blockedOnce = false;
   _dbPromise = new Promise((resolve, reject) => {
     const req = indexedDB.open(IDB_NAME, IDB_VERSION);
 
@@ -204,6 +205,7 @@ export function openDb(): Promise<IDBDatabase> {
     // 何も言わずに固まる（保存・読み出しが全部止まる）。待ち続けずに失敗させ、
     // 呼び出し側の catch で「空扱い」に落とす（2026-07-30）。
     req.onblocked = () => {
+      blockedOnce = true;
       _upgradeBlocked = true;
       _dbPromise = null;
       reject(
@@ -390,6 +392,14 @@ export function openDb(): Promise<IDBDatabase> {
       db.onclose = () => {
         _dbPromise = null;
       };
+      if (blockedOnce) {
+        // onblocked で失敗を返した後に相手のタブが閉じて開けた。この接続を次の呼び出しで使い、警告の印を下ろす
+        // （以前は接続が宙に浮いたまま、印も立ちっぱなしだった。見直し M15）
+        _upgradeBlocked = false;
+        if (!_dbPromise) _dbPromise = Promise.resolve(db);
+        else db.close();
+        return;
+      }
       resolve(db);
     };
     req.onerror = () => {
