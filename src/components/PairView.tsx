@@ -16,7 +16,7 @@
 // v2.1（2026-10-17）: (1) Map の値は候補の条件プロファイルの evalVersion がいまと違えば表示時に評価し直す（mapEvaluate.ts。
 // Map タブで開いた値と同じ基準になる）。合計表に「船」列（Setup タブの総合との差）。(2)「連続で両方を探索」＝ Map の検索 →
 // 上位 K 枚それぞれに対して Setup を 1 マップあたり N 件（既定 10 万）マップに合わせて採点（ワーカー、pairWith）→ 上位 L 件を
-// 順位表（pairRanking.ts、条件ごと上位 50 組、localStorage）へマージ、を停止まで繰り返す。
+// 順位表（pairRanking.ts、条件ごとに主 50 件・主ごとに上位 L 組、IndexedDB）へマージ、を停止まで繰り返す。
 // v2.2（2026-10-17 ユーザー確定「すべて推奨」）: 候補一覧は全行をいまの基準・評価指数・合算比で採点し直して順位で並べる（#＝順位、由来の列は無し）。
 // 連続探索（マップ → セットアップ）は Map の結果バケツの上位 K 枚のうち未探索のものだけに Setup を探索 → Map の検索 → 上位の更新 → 新たに
 // 入った未探索のマップだけ探索、の繰り返し（探索済みは gaia_pair_explored_v1）。セットアップ → マップは起点のセットアップを固定して Map を
@@ -135,7 +135,7 @@ const UI = {
     detailTitle: "詳細",
     conditionsTitle: "条件",
     pairTitle: "組の提案",
-    pairNote: "探索の向きと基準を選んで「提案を生成」。上位 5 件が候補に並ぶ",
+    pairNote: "探索の向きと基準を選んで「提案を生成」。上位 5 件を候補に加える（同じ主の組は 1 行にまとまる）",
     pairMap: "マップ",
     pairNoMap: "（マップなし）",
     pairSetup: "セットアップ",
@@ -147,10 +147,10 @@ const UI = {
     srcSaved: "保存済みから選ぶ",
     srcDisabledHint: "セットアップ→マップの向きでは使いません",
     pairCriterion: "基準",
-    crit1: "1: 上位バランス（合計で人数+2種族が拮抗）",
+    crit1: "1: 上位バランス（合計で上位 K 種族が拮抗）",
     crit2: "2: 全体バランス（合計で全種族が拮抗）",
     crit3: "3: 逆優位（廃止予定。マップ上位種族が弱い、バランスの基準ではない）",
-    crit4: "4: 優位（廃止予定。マップ上位の人数+2種族が強い、バランスの基準ではない）",
+    crit4: "4: 優位（廃止予定。マップ上位の K 種族が強い、バランスの基準ではない）",
     generate: "提案を生成",
     regenerate: "再生成",
     needMap: "基準3・4にはマップの選択が必要です",
@@ -240,7 +240,7 @@ const UI = {
     kindRanked: "連続",
     rankedRowTip: (round: number) => `連続で探索の順位表（${round} 周目に発見）`,
     rankingClear: (n: number) => `順位表を消す（${n} 組）`,
-    rankingNote: "連続で探索の順位表（この条件の人数・拡張・基準・評価指数で上位 50 組）。一覧の順位と基準値はいまの基準・評価指数・合算比で採点し直した値",
+    rankingNote: "連続で探索の順位表（条件ごとに主 50 件まで、主ごとに上位 L 組）。一覧の順位と基準値はいまの基準・評価指数・合算比で採点し直した値",
     perMapLabel: "連続で探索: 1 マップあたりの Setup 件数",
     perMapNote: "Map の候補の上位 K 枚それぞれに対して探索する件数（既定 100000、1000〜1000000）。探索済みの件数はマップごとに記録し、足りないぶんだけ探索する。0.5ms/件 なので 10 万件 ≒ 50 秒 / マップ",
     contBusyHint: "連続で探索の実行中",
@@ -255,7 +255,7 @@ const UI = {
     detailTitle: "Detail",
     conditionsTitle: "Conditions",
     pairTitle: "Pair suggestion",
-    pairNote: "Pick a direction and a criterion, then Generate; the top 5 appear as candidates",
+    pairNote: "Pick a direction and a criterion, then Generate; the top 5 are added to the candidates (pairs with the same primary share one row)",
     pairMap: "Map",
     pairNoMap: "(no map)",
     pairSetup: "Setup",
@@ -267,10 +267,10 @@ const UI = {
     srcSaved: "From saved",
     srcDisabledHint: "Not used in the Setup → Map direction",
     pairCriterion: "Criterion",
-    crit1: "1: Top balance (players+2 factions close by total)",
+    crit1: "1: Top balance (top K factions close by total)",
     crit2: "2: Overall balance (all factions close by total)",
     crit3: "3: Oppose map (to be removed; map's top factions weak, not a balance criterion)",
-    crit4: "4: Align (to be removed; map top players+2 factions strong, not a balance criterion)",
+    crit4: "4: Align (to be removed; map top K factions strong, not a balance criterion)",
     generate: "Generate",
     regenerate: "Regenerate",
     needMap: "Criteria 3 and 4 require a selected map",
@@ -360,7 +360,7 @@ const UI = {
     kindRanked: "ranked",
     rankedRowTip: (round: number) => `Continuous-search ranking (found in round ${round})`,
     rankingClear: (n: number) => `Clear ranking (${n} pairs)`,
-    rankingNote: "Continuous-search ranking (top 50 pairs for this condition's players, expansion, criterion and weights). List rank and scores are recomputed with the current criterion, weights and blend",
+    rankingNote: "Continuous-search ranking (per condition, up to 50 primaries and the top L pairs each). List rank and scores are recomputed with the current criterion, weights and blend",
     perMapLabel: "Continuous: setups per map",
     perMapNote: "Trials per map for each of the top K Map candidates (default 100000, 1000–1000000). Explored counts are kept per map and only the shortfall is searched. 0.5 ms each, so 100k ≈ 50 s per map",
     contBusyHint: "Continuous search is running",
@@ -1308,7 +1308,7 @@ export default function PairView() {
    * セットアップ → マップ:
    *   起点のセットアップを固定し、Map の検索 → 結果バケツへ保存 → 制約を通った盤面ごとに組の基準値を計算 → 順位表へ、の繰り返し
    *   （制約を通る盤面は 0.1〜0.2% なので採点の負荷はほぼ無い）。
-   * どちらも Setup の候補（マップに依らない順位）には入れない。順位表は条件ごと上位 50 組（pairRanking.ts）。
+   * どちらも Setup の候補（マップに依らない順位）には入れない。順位表は条件ごとに主 50 件・主ごとに上位 L 組（pairRanking.ts）。
    */
   const handleSearchContinuous = React.useCallback(() => {
     if (contBusy) {
