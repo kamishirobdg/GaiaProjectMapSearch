@@ -2774,7 +2774,12 @@ const handleRestore = React.useCallback(
     usd.splice(idx, 1);
     act.push(moved);
 
-    const merged = mergeCandidates(searchKey, act, usd, [], capacityActive);
+    let merged = mergeCandidates(searchKey, act, usd, [], capacityActive);
+    // 容量の圏外に落ちる候補は、戻した瞬間に DB から消えていた（見直し M5）。ピン留めして残す（ピンは容量の剪定から守られる）
+    if (!moved.pinned && !merged.active.some((c) => c.placementHash === placementHash)) {
+      act[act.length - 1] = { ...moved, pinned: true, pinnedAt: now };
+      merged = mergeCandidates(searchKey, act, usd, [], capacityActive);
+    }
     await saveMergeToDb(searchKey, merged);
     await upsertProfileToDb(searchKey, {
       templateId,
