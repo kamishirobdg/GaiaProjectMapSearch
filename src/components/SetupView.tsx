@@ -76,7 +76,7 @@ import {
 import { useSharedTopK } from "@/lib/useSharedTopK";
 import { templateLabel } from "@/gaia/templates/baseVariants";
 import { SETUP_CATALOG } from "@/gaia/setup/data";
-import { countTileRules, hasRule, setTileRule, type TileRuleMode, type TileRules } from "@/gaia/setup/tileRules";
+import { countTileRules, hasRule, setTileRule, tileRulesForMode, type TileRuleMode, type TileRules } from "@/gaia/setup/tileRules";
 import {
   RESEARCH_TRACK_IDS,
   SHIP_LABEL,
@@ -893,6 +893,23 @@ export default function SetupView() {
 
   // 現在の条件からビルド入力を構築（無効時フィールド省略の鉄則）。
   // 表示用 useMemo と保存リストへの記録（同じ入力を保存する）で共用する。
+  // 基本版では LF 専用の枠・タイルの指定を生成と検索キーから外す（画面の指定は残す。見直し S8）
+  const lfOnlyTiles = React.useMemo(
+    () =>
+      new Set(
+        [
+          SETUP_CATALOG.advancedTechLF,
+          SETUP_CATALOG.boostersLF,
+          SETUP_CATALOG.roundScoringLF,
+          SETUP_CATALOG.finalScoringLF,
+          SETUP_CATALOG.standardTechLF,
+          SETUP_CATALOG.federationsGold,
+          SETUP_CATALOG.artifacts,
+        ].flatMap((g) => g.map((t) => t.id))
+      ),
+    []
+  );
+  const modeTileRules = React.useMemo(() => tileRulesForMode(tileRules, lf, lfOnlyTiles, defaultAdvancedTileRules()), [tileRules, lf, lfOnlyTiles]);
   const buildInput = React.useCallback(
     (s: string): BuildSetupInput => {
       // 船ルールは TECH_SHIP_IDS 順で安定化（キーの一部になるため）
@@ -904,10 +921,10 @@ export default function SetupView() {
         // 「推奨条件」と判定されるようにするため（2026-07-30 修正）。
         ...(lf && extFaceMode !== "random" ? { extensionFaceMode: extFaceMode } : {}),
         ...(lf && econFaceMode !== "random" ? { econFaceMode } : {}),
-        ...(Object.keys(tileRules).length > 0 ? { tileRules } : {}),
+        ...(Object.keys(modeTileRules).length > 0 ? { tileRules: modeTileRules } : {}),
       };
     },
-    [players, lf, extFaceMode, econFaceMode, tileRules]
+    [players, lf, extFaceMode, econFaceMode, modeTileRules]
   );
 
   const result = React.useMemo(() => buildSetupFromSeed(buildInput(seed)), [seed, buildInput]);

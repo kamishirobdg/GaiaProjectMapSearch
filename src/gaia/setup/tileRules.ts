@@ -212,6 +212,28 @@ export function countTileRules(
   return { fix, candidate, exclude };
 }
 
+/** LF 専用の枠（基本版のセットアップには無い） */
+export function isLfOnlySlot(slotId: string): boolean {
+  return slotId === "advExt" || slotId === "artifacts" || slotId.startsWith("goldFed:") || slotId.startsWith("shipTech:");
+}
+
+/**
+ * 基本版の生成・検索キーに使う指定（見直し S8）。LF 専用の枠・LF 専用のタイルの指定を外す。ただし既定の指定
+ * （defaults と同じもの）は残す（既定のままの条件が基本版でも「既定」と同じキーになるように）。LF ならそのまま。
+ * 画面の指定（state）は消さないので、LF に戻せば元どおり効く。
+ */
+export function tileRulesForMode(rules: TileRules, lf: boolean, lfOnlyTiles: ReadonlySet<string>, defaults: TileRules): TileRules {
+  if (lf) return rules;
+  const out: TileRules = {};
+  for (const [slotId, byTile] of Object.entries(rules)) {
+    for (const [tileId, mode] of Object.entries(byTile)) {
+      const keep = defaults[slotId]?.[tileId] === mode || (!isLfOnlySlot(slotId) && !lfOnlyTiles.has(tileId));
+      if (keep) (out[slotId] ??= {})[tileId] = mode;
+    }
+  }
+  return out;
+}
+
 /**
  * 1タイルのモードを設定して新しい TileRules を返す（不変更新）。
  * mode=null でデフォルトへ戻す。空になったスロットはキーごと消す

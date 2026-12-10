@@ -6,7 +6,7 @@
 import { describe, expect, it } from "vitest";
 import { buildSetupFromSeed, defaultAdvancedTileRules, type BuildSetupInput } from "./buildSetup";
 import { RESEARCH_TRACK_IDS } from "./types";
-import { countTileRules, setTileRule, slotConstraint, type TileRules } from "./tileRules";
+import { countTileRules, setTileRule, slotConstraint, tileRulesForMode, type TileRules } from "./tileRules";
 import { SETUP_CATALOG } from "./data";
 
 const SEEDS = Array.from({ length: 30 }, (_, i) => String(1000 + i * 7));
@@ -258,5 +258,22 @@ describe("countTileRules", () => {
     const n = Object.values(DEF).reduce((s, byTile) => s + Object.keys(byTile).length, 0);
     expect(n).toBeGreaterThan(0); // 既定の除外が実在することの確認
     expect(countTileRules(DEF, DEF).exclude).toBe(0);
+  });
+});
+
+describe("tileRulesForMode（基本版では LF 専用の指定を外す。見直し S8）", () => {
+  const DEF = defaultAdvancedTileRules();
+  const lfOnly = new Set([...SETUP_CATALOG.advancedTechLF, ...SETUP_CATALOG.artifacts].map((t) => t.id));
+  it("LF はそのまま。基本版は LF 専用の枠・タイルの指定を外し、既定の指定と基本版の指定は残す", () => {
+    let r = setTileRule(DEF, "std:nav", "TS8", "fix");
+    r = setTileRule(r, "artifacts", SETUP_CATALOG.artifacts[0].id, "fix");
+    r = setTileRule(r, "adv:terra", SETUP_CATALOG.advancedTechLF[0].id, "candidate");
+    expect(tileRulesForMode(r, true, lfOnly, DEF)).toBe(r);
+    const base = tileRulesForMode(r, false, lfOnly, DEF);
+    expect(base["std:nav"]).toEqual({ TS8: "fix" });
+    expect(base.artifacts).toBeUndefined();
+    expect(base["adv:terra"]?.[SETUP_CATALOG.advancedTechLF[0].id]).toBeUndefined();
+    // 既定（LF 専用の枠 goldFed:rebellion を含む）は残るので、既定のままの条件は基本版でも既定と同じ
+    expect(tileRulesForMode(DEF, false, lfOnly, DEF)).toEqual(DEF);
   });
 });
