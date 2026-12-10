@@ -809,7 +809,8 @@ React.useEffect(() => {
     for (const [sk, incoming] of bySearch.entries()) {
       const prof = await idbGetByKey<PersistedProfile>(db, STORE_PROFILES, sk);
       const topKForCap = Number(prof?.lastTopK ?? 0);
-      const cap = Math.max(Number.isFinite(topKForCap) && topKForCap > 0 ? topKForCap : 100, 100);
+      // 容量は Map タブの「保存数」（既定 1000）に揃える。100 固定だと、取り込みのたびに既存の 101 位以下が DB から消えていた
+      const cap = Math.max(Number.isFinite(topKForCap) && topKForCap > 0 ? topKForCap : 0, mapCapacity);
 
       const existing = mode === "replace" ? { active: [] as PersistedCandidate[], used: [] as PersistedCandidate[] } : await loadFromDb(sk, cap);
 
@@ -974,12 +975,18 @@ React.useEffect(() => {
 
                 await importPayload(importPreviewObj as ExportPayloadV1, importMode);
 
-                // Reload current key state
+                // Reload current key state（一覧の表示と ref も更新する。以前は表示が古いまま、条件が無いと
+                // ここで return してプロファイルの読み直しと完了の表示まで飛ばしていた。見直し M12）
                 try {
-                  if (!searchKey) return; // 追加：null/空ならスキップ
-                  const loaded = await loadFromDb(searchKey, capacityActive);
-                  setActivePersisted(loaded.active);
-                  setUsedPersisted(loaded.used);
+                  if (searchKey) {
+                    const loaded = await loadFromDb(searchKey, capacityActive);
+                    setActivePersisted(loaded.active);
+                    setUsedPersisted(loaded.used);
+                    activePersistedRef.current = loaded.active;
+                    usedPersistedRef.current = loaded.used;
+                    setActiveResults(loaded.active.map(toRankedResult));
+                    setUsedResults(loaded.used.map(toRankedResult));
+                  }
                 } catch {}
                 try {
                   const ps = await loadProfilesFromDb(200);
