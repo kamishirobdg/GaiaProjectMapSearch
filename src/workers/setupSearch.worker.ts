@@ -1,4 +1,3 @@
-/* eslint-disable no-restricted-globals */
 /**
  * Setup の検索（旧 一括探索）のワーカー（段階 1「条件の統一」2026-10-16。Map の boardSearch.worker と同じ作法）。
  *

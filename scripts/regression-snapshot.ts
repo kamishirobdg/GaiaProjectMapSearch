@@ -308,7 +308,6 @@ function main() {
   mkdirSync(dirname(outPath), { recursive: true });
   writeFileSync(outPath, serializeSnapshot(snapshot), "utf8");
 
-  // eslint-disable-next-line no-console
   console.log(
     `Wrote ${snapshot.entries.length} entries (${RUNS.length} runs x ${SEEDS.length} seeds) to ${outPath}`
   );

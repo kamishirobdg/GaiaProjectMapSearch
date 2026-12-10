@@ -142,19 +142,16 @@ export function checkAllCoordConsistency(): Mismatch[] {
 export function runCheckOrExit(): void {
   const mismatches = checkAllCoordConsistency();
   if (mismatches.length === 0) {
-    // eslint-disable-next-line no-console
     console.log(
       "[check-coord-consistency] OK: all slots satisfy display.pos == axialRotateCCW(slotCenters,3) + C_group"
     );
     return;
   }
 
-  // eslint-disable-next-line no-console
   console.error(
     `[check-coord-consistency] FAIL: ${mismatches.length} slot(s) violate the display<->eval coordinate relation:`
   );
   for (const m of mismatches) {
-    // eslint-disable-next-line no-console
     console.error(
       `  templateId=${m.templateId} slotId=${m.slotId}  display.pos=(${m.displayPos.q},${m.displayPos.r})  ` +
         `expected-from-slotCenters=(${m.expected.q},${m.expected.r})`

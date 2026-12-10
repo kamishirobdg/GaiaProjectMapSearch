@@ -754,45 +754,6 @@ export function MapBoardViewer(props: {
     };
   }, [svgPixelSize, curW, curH]);
 
-  // wheel zoom around cursor
-  const onWheel = React.useCallback(
-    (e: React.WheelEvent) => {
-      if (!svgRef.current) return;
-      e.preventDefault();
-
-      const svg = svgRef.current;
-      const rect = svg.getBoundingClientRect();
-
-      const px = e.clientX - rect.left;
-      const py = e.clientY - rect.top;
-
-      const rx = rect.width > 0 ? px / rect.width : 0.5;
-      const ry = rect.height > 0 ? py / rect.height : 0.5;
-
-      const oldZoom = uiZoom;
-      const factor = e.deltaY > 0 ? 1 / 1.12 : 1.12;
-      const newZoom = clamp(oldZoom * factor, 0.35, 6);
-
-      if (newZoom === oldZoom) return;
-
-      const oldW = baseW / oldZoom;
-      const oldH = baseH / oldZoom;
-      const newW = baseW / newZoom;
-      const newH = baseH / newZoom;
-
-      const cursorSvgX = vbX + rx * oldW;
-      const cursorSvgY = vbY + ry * oldH;
-
-      const newVbX = cursorSvgX - rx * newW;
-      const newVbY = cursorSvgY - ry * newH;
-
-      setUiZoom(newZoom);
-      setVbX(newVbX);
-      setVbY(newVbY);
-    },
-    [uiZoom, vbX, vbY, baseW, baseH]
-  );
-
   // drag pan
   const panStateRef = React.useRef<null | {
     pointerId: number;

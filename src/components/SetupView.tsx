@@ -80,7 +80,6 @@ import { countTileRules, hasRule, setTileRule, tileRulesForMode, type TileRuleMo
 import {
   RESEARCH_TRACK_IDS,
   SHIP_LABEL,
-  TECH_SHIP_IDS,
   type PlanetColorKey,
   type ResearchTrackId,
   type SetupMode,
@@ -912,7 +911,6 @@ export default function SetupView() {
   const modeTileRules = React.useMemo(() => tileRulesForMode(tileRules, lf, lfOnlyTiles, defaultAdvancedTileRules()), [tileRules, lf, lfOnlyTiles]);
   const buildInput = React.useCallback(
     (s: string): BuildSetupInput => {
-      // 船ルールは TECH_SHIP_IDS 順で安定化（キーの一部になるため）
       return {
         seed: s,
         playerCount: players,

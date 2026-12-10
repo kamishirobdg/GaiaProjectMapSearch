@@ -1,4 +1,3 @@
-/* eslint-disable no-restricted-globals */
 /**
  * WebWorker for board logical search.
  * Robust stop support via SharedArrayBuffer + Atomics.

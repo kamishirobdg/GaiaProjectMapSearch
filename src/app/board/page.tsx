@@ -79,7 +79,6 @@ import {
   type RankedResult,
   type PersistedCandidate,
   type PersistedProfile,
-  type MergeResult,
   SEARCH_ALGO_VERSION,
   EVAL_VERSION,
   LAST_APPLIED_SEARCHKEY,
@@ -193,10 +192,6 @@ function getBreakdown(r: any) {
   return r?.evaluation?.breakdown ?? null;
 }
 
-function sumCounts(obj: any): number {
-  if (!obj || typeof obj !== "object") return 0;
-  return Object.values(obj).reduce((acc: number, v: any) => acc + (Number(v) || 0), 0);
-}
 
 import { runSearchOffThread } from "./searchRunner";
 
@@ -410,7 +405,6 @@ React.useEffect(() => {
     setUsedResults([]);
     setProgressCurrent(0);
     setProgressBest(null);
-    setHardFailBy({});
   }, []);
 
   const applySharedSelection = React.useCallback(
@@ -461,7 +455,6 @@ React.useEffect(() => {
       setWhich("base");
       setOuterSameColorMax(2);
     } else if (eff === "lostFleet" && pp === 4) setWhich("4p");
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const centerModeOptions = React.useMemo(() => {
@@ -563,7 +556,6 @@ React.useEffect(() => {
 
 
   const [importMode, setImportMode] = React.useState<"merge" | "replace">("merge");
-  const [importFile, setImportFile] = React.useState<File | null>(null);
   const [expImpMsg, setExpImpMsg] = React.useState<string | null>(null);
   const [expImpErr, setExpImpErr] = React.useState<string | null>(null);
   const [expImpBusy, setExpImpBusy] = React.useState(false);
@@ -916,7 +908,6 @@ React.useEffect(() => {
             accept="application/json"
             onChange={(e) => {
               const f = e.target.files?.[0] ?? null;
-              setImportFile(f);
               setImportReplaceConfirm("");
               setImportPreview(null);
               setImportPreviewObj(null);
@@ -1430,7 +1421,6 @@ setSelectedSeedLabel(String(found.seed ?? ""));
 
   const [searchKey, setSearchKey] = React.useState<string | null>(null);
   const [searchKeyRaw, setSearchKeyRaw] = React.useState<string | null>(null);
-  const [baseKeyRaw, setBaseKeyRaw] = React.useState<string | null>(null);
   const [oldVersionProfiles, setOldVersionProfiles] = React.useState<PersistedProfile[]>([]);
   const [activePersisted, setActivePersisted] = React.useState<PersistedCandidate[]>([]);
   const [usedPersisted, setUsedPersisted] = React.useState<PersistedCandidate[]>([]);
@@ -1449,7 +1439,6 @@ setSelectedSeedLabel(String(found.seed ?? ""));
   }, [usedPersisted]);
   const [progressCurrent, setProgressCurrent] = React.useState(0);
   const [progressBest, setProgressBest] = React.useState<number | null>(null);
-  const [hardFailBy, setHardFailBy] = React.useState<Record<string, number>>({});
 
 
   const templateId = React.useMemo(() => {
@@ -1861,7 +1850,6 @@ try {
         if (cancelled) return;
         setSearchKeyRaw(raw);
         setSearchKey(key);
-        setBaseKeyRaw(baseRaw);
         try {
           const sameBase = await loadProfilesByBaseKeyRaw(baseRaw);
           // eval_v9 までのキーは優遇が無くても wFactionPref と空の factionPref を持っていた（既定 25）。優遇の無い条件では
@@ -2281,11 +2269,6 @@ React.useEffect(() => {
   }
 }, [curMarkHash]);
 
-//  function sumCounts(obj: any): number {
-//    if (!obj || typeof obj !== "object") return 0;
-//    return Object.values(obj).reduce((a: number, x: any) => a + (Number(x) || 0), 0);
-//  }
-
 //  function getBreakdown(r: RankedResult | null) {
 //    return (r?.evaluation?.breakdown ?? r?.evaluation ?? null) as any;
 //  }
@@ -2295,45 +2278,6 @@ React.useEffect(() => {
     return String(r?.placementHash ?? b?.placementHash ?? b?.audit?.placementHash ?? "-");
   }
 
-  function getImbalanceSummary(r: RankedResult | null) {
-    const b = getBreakdown(r);
-    const metric = b?.imbalance?.metric ?? "-";
-    const value = Number(b?.imbalance?.value ?? 0);
-    return { metric, value };
-  }
-
-  function getOuterTouchCounts(r: RankedResult | null) {
-    const b = getBreakdown(r);
-    const outerBy = b?.audit?.outerCountByType ?? null;
-    const touchBy = b?.audit?.touchCountByType ?? null;
-    return {
-      outerBy,
-      touchBy,
-      outerSum: sumCounts(outerBy),
-      touchSum: sumCounts(touchBy),
-    };
-  }
-
-  function getScoutSummary(r: RankedResult | null) {
-    const b = getBreakdown(r);
-    const scoutAudit = b?.audit?.scout ?? null;
-
-    const radius = Number(scoutAudit?.radius ?? NaN);
-    const distanceHistogram = scoutAudit?.distanceHistogram ?? null;
-    const scoutPlanetCount = Number(scoutAudit?.scoutPlanetCount ?? 0) || 0;
-    const extraByKind = scoutAudit?.extraByKind ?? null;
-    
-    const scoutAxis = b?.axesByType?.scout ?? scoutAudit?.byType ?? null;
-    const scoutTotal = sumCounts(scoutAxis);
-
-    return {
-      radius: Number.isFinite(radius) ? radius : null,
-      scoutTotal,
-      distanceHistogram,
-      scoutPlanetCount,
-      extraByKind,
-    };
-  }
 
 
 /** 停止ボタン: 連続検索のループを止め、実行中の検索も即時に中断する（途中結果は保存される） */
@@ -2377,7 +2321,6 @@ async function handleGenerateRank() {
     // keep current persisted lists while searching
     setProgressCurrent(0);
     setProgressBest(null);
-    setHardFailBy({});
 
     await nextFrame();
 
@@ -2458,7 +2401,6 @@ async function handleGenerateRank() {
 
       let lastDone = 0;
       let best: any[] = [];
-      let diagnostics: any = null;
       let stopped: boolean | undefined;
       try {
         const r = await runSearchOffThread(
@@ -2480,7 +2422,6 @@ async function handleGenerateRank() {
           }
         );
         best = r.results;
-        diagnostics = r.diagnostics;
         stopped = r.stopped;
       } finally {
         document.removeEventListener("visibilitychange", onHidden);
@@ -2495,7 +2436,6 @@ async function handleGenerateRank() {
       await persistChain;
       const shown = await persistResults(ctx, mappedFinal, true);
 
-      if ((diagnostics as any)?.hardFailBy) setHardFailBy((diagnostics as any).hardFailBy);
 
       if (!stopped) setProgressCurrent(trials);
       setProgressBest(mappedFinal.length > 0 ? mappedFinal[0].score : null);
@@ -4042,31 +3982,3 @@ const handleDeleteUsed = React.useCallback(
   );
 }
 
-  function getScoutCoreSummary(r: RankedResult | null) {
-    const b = (r as any)?.evaluation?.breakdown ?? null;
-    const a = b?.audit?.scoutCore ?? null;
-
-    const radius = 2;
-    const byType = a?.byType ?? null;
-    const distanceHistogram = a?.distanceHistogram ?? null;
-    const extraByKind = a?.extraByKind ?? null;
-    const perScoutPlanet = a?.perScoutPlanet ?? null;
-    const coreHits = a?.coreHits ?? null;
-
-    const totalCore = byType ? sumCounts(byType) : 0;
-    const totalExtra =
-      extraByKind && typeof extraByKind === "object"
-        ? Object.values(extraByKind).reduce((acc: number, v: any) => acc + (Number(v) || 0), 0)
-        : 0;
-
-    return {
-      radius,
-      totalCore,
-      totalExtra,
-      byType,
-      distanceHistogram,
-      extraByKind,
-      perScoutPlanet,
-      coreHits,
-    };
-  }

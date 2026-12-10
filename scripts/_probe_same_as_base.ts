@@ -20,7 +20,8 @@ for (const meta of WEIGHT_TABLES) {
         else same++;
       }
       if (baseIds.has(t.id) && factionsFor(false).some((x) => x.id === f.id)) {
-        baseSameAsBase(meta, EMPTY_EDITS, t.id, f.id) ? baseSame++ : baseDiff++;
+        if (baseSameAsBase(meta, EMPTY_EDITS, t.id, f.id)) baseSame++;
+        else baseDiff++;
       }
     }
   }
