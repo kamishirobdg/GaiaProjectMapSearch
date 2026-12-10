@@ -524,6 +524,8 @@ export default function PairView() {
   const [bothTotal, setBothTotal] = React.useState(0);
   const [bothMode, setBothMode] = React.useState<SearchRunMode | SetupSearchRunMode | null>(null);
   const bothStopRef = React.useRef<(() => void) | null>(null);
+  /** 「両方を探索」を続けてよいか（停止・離脱で false。段階の間に押された停止も次の段階の前に効かせる。見直し P2） */
+  const bothActiveRef = React.useRef(false);
   const [pairK, setPairK] = React.useState(PAIR_SEARCH_K_DEFAULT);
   const [pairL, setPairL] = React.useState(PAIR_SEARCH_L_DEFAULT);
   // ---- 連続で両方を探索（v2.1）----
@@ -1110,6 +1112,7 @@ export default function PairView() {
    */
   const handleSearchBoth = React.useCallback(() => {
     if (bothBusy) {
+      bothActiveRef.current = false;
       bothStopRef.current?.();
       return;
     }
@@ -1165,6 +1168,7 @@ export default function PairView() {
     const forWeights = evalWeights;
     const forTopK = sharedTopK;
 
+    bothActiveRef.current = true;
     setBothBusy(true);
     setPairMsg(null);
     setBothPhase("map");
@@ -1194,6 +1198,11 @@ export default function PairView() {
         );
         bothStopRef.current = null;
         const maps = await saveMapSearchResults({ searchKey: mapKey, searchKeyParams: mapParams, templateId, results: mr.results, capacityActive: capacity, keepTop });
+        // 停止されたら Map の結果だけ保存して終える（Setup のワーカーを起動しない）
+        if (!bothActiveRef.current) {
+          await reloadPools();
+          return;
+        }
         if (maps.length === 0) {
           setPairMsg(UI[lang].bothNoMaps);
           return;
@@ -1223,6 +1232,7 @@ export default function PairView() {
         } catch {
           // DB が使えないときは今回ぶんだけで組む
         }
+        if (!bothActiveRef.current) return;
         // 3) 上位 K × L の総当たり
         setBothPhase("pair");
         const tmap = { ...templateIdBySearchKey, [mapKey]: templateId };
@@ -1241,6 +1251,7 @@ export default function PairView() {
       } catch (e: any) {
         setPairMsg(String(e?.message ?? e));
       } finally {
+        bothActiveRef.current = false;
         bothStopRef.current = null;
         setBothBusy(false);
         setBothPhase(null);
@@ -1510,6 +1521,7 @@ export default function PairView() {
     () => () => {
       contActiveRef.current = false;
       contStopRef.current?.();
+      bothActiveRef.current = false;
       bothStopRef.current?.();
     },
     []
