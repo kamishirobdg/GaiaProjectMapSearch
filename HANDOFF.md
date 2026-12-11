@@ -1,14 +1,14 @@
 # HANDOFF
 
-最終更新: 2026-12-10（24回目。ローカル（Windows）で全体見直しを行い、高・中を v2.8.0、低と文書・不要コードを v2.9.0 で本番へ。冒頭の 3 節が正本。その下は時系列の記録で、当時の
+最終更新: 2026-12-11（25回目。ローカル（Windows）で全体見直しを行い、高・中を v2.8.0、低と文書・不要コードを v2.9.0、再見直しを v2.10.0 で本番へ。冒頭の 3 節が正本。その下は時系列の記録で、当時の
 「未デプロイ」「List / Total」などの書き方が残っている。2026-10-17 までの版はすべて本番へ出ており、List / Total は 2026-10-17 に Pair へ統合した）。
 次セッションはここから読む（残タスクは TODO.md「残タスク」冒頭の「いまの残り」、調整は docs/tuning-guide.md、経緯は docs/design-notes.md）。
 
 ## 次のセッション（ローカル、Windows）での始めかた（2026-11-06）
 
 - **リポジトリを揃える**: `cd /c/work/GaiaProjectMapSearch && pwd` で CWD を確認してから
-  `git fetch origin && git checkout release/v1.01 && git merge --ff-only origin/release/v1.01`（`origin/main` ＝ `origin/release/v1.01`。2026-12-10 の
-  v2.9.0 と、その後のリリース記録のコミット）。衝突する未コミットの変更が無いことを先に `git status` で見る。
+  `git fetch origin && git checkout release/v1.01 && git merge --ff-only origin/release/v1.01`（`origin/main` ＝ `origin/release/v1.01`。2026-12-11 の
+  v2.10.0 と、その後のリリース記録のコミット）。衝突する未コミットの変更が無いことを先に `git status` で見る。
   `npm ci` で依存を揃える（2026-11-03 のクラウド環境では node_modules が無く、`npm ci` から始めた）。
 - **ブランチ**: 以後の変更は `release/v1.01` から機能ブランチを切って 1 修正 = 1 コミット → 検証 → `release/v1.01` へ FF → `git push origin release/v1.01 && git push origin release/v1.01:main`
   （push ＝ 本番デプロイ。push 後は deployments API で Production の success を確認）。クラウドの作業ブランチ 3 本は 2026-12-10 に削除済み。
@@ -18,15 +18,17 @@
   dev サーバは launch.json の `gaia-map-search`（port 3000）。ヘッドレス確認は `node_modules/playwright`（Chromium は `npx playwright install chromium` が
   要るかもしれない。クラウドの `/opt/pw-browsers/chromium` の記述はローカルには当てはまらない）。「クラウドの作業環境」「埋め込みブラウザ」と書いてある
   注意（本番へ 403、rAF シム、375px の幅の食い違い）はローカルでは読み替える。狭い幅の見た目は本番を実機で見るのが確実。
-- **最初にやること**: (1) 上の同期、(2) `npm run typecheck` / `npm run lint` / `npm test`（2026-12-10 時点で 0 件 / エラー 0（警告 655、すべて no-explicit-any）/ 35 ファイル 416 件全緑）、
-  (3) TODO.md「いまの残り」の 1（eval_v10 への移行はユーザー作業、α 3 の体感）から。全体見直し（docs/review-2026-12-10.md）は全件対応済みで、実装待ちのタスクは無い。
+- **最初にやること**: (1) 上の同期、(2) `npm run typecheck` / `npm run lint` / `npm test`（2026-12-11 時点で 0 件 / エラー 0（警告 655、すべて no-explicit-any）/ 35 ファイル 422 件全緑）、
+  (3) TODO.md「いまの残り」の 1（eval_v10 への移行はユーザー作業、α 3 の体感）から。全体見直し（docs/review-2026-12-10.md）と再見直し
+  （docs/review-2026-12-11.md、R13 後半だけ見送り）は対応済みで、実装待ちのタスクは無い。
 
-## いまの状態（2026-12-10）
+## いまの状態（2026-12-11）
 
-- **本番** https://gaia-project-map-search.vercel.app は **v2.9.0 · eval_v10**（共通バー右端で判定）。`/` ＝ Pair、タブ順 Pair / Map /
+- **本番** https://gaia-project-map-search.vercel.app は **v2.10.0 · eval_v10**（共通バー右端で判定）。`/` ＝ Pair、タブ順 Pair / Map /
   Setup / Manual。`main` ＝ `release/v1.01`。2026-12-10 にローカルで全体見直し（docs/review-2026-12-10.md）を行い、高 5 件・中 13 件を
   直して v2.8.0、低と文書・不要コードを v2.9.0 で出した（Setup のタイル指定は組み合わせで解く setup_v3、満たせない枠は赤い「指定」バッジ。
-  連続探索の順位表は主ごとに上位 L 組、鍵に Map の条件・優遇・K・合算比。設計ノート 1.15 / 1.16）。
+  連続探索の順位表は主ごとに上位 L 組、鍵に Map の条件・優遇・K・合算比。設計ノート 1.15 / 1.16）。2026-12-11 に再見直し
+  （docs/review-2026-12-11.md）を v2.10.0 で出した（保存した組は自身の人数・拡張の条件に入る、順位表を削るのはその回の主だけ。設計ノート 1.17）。
 - **画面の流れ**: 共通バー直下の「探索条件」の帯（探索プロファイル、`searchProfiles.ts`）に種族優遇と Map / Setup の検索条件を束ねる。
   Pair は「提案を生成」「両方を探索」「連続で探索」で組を作り、候補一覧は主（マップ → セットアップならマップ）ごとに 1 行、
   全行をいまの基準・評価指数・合算比で採点し直して順位で並べる（`pairScore.scorePairOf` が唯一の式）。詳細で別の相手を選べ、
