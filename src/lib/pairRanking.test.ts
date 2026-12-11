@@ -62,6 +62,13 @@ describe("pairRankKeyOf（Map の条件・優遇・K・合算比も鍵に。見�
     expect(mergePairRows([], rows, "mapToSetup").keep).toHaveLength(10);
     expect(mergePairRows([], rows, "mapToSetup", 15).keep).toHaveLength(15);
   });
+  it("件数を削るのは今回の行がある主だけ（L を下げて再開しても、ほかのマップの組は残す。再見直し R11）", () => {
+    const old: PairRow[] = [...Array.from({ length: 30 }, (_, i) => row("m", String(i), i)), ...Array.from({ length: 30 }, (_, i) => row("n", String(i), i))];
+    const { keep, dropIds } = mergePairRows(old, [row("n", "99", 100)], "mapToSetup", 5);
+    expect(keep.filter((r) => r.mapKey.endsWith("|m"))).toHaveLength(30);
+    expect(keep.filter((r) => r.mapKey.endsWith("|n"))).toHaveLength(5);
+    expect(dropIds).toHaveLength(26);
+  });
 });
 
 describe("normalizePairConditionKey（セットアップ → マップの鍵から setupSource を省く。見直し P8）", () => {

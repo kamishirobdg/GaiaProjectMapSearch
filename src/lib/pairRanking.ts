@@ -167,8 +167,11 @@ export function mergePairRows(existing: PairRow[], fresh: PairRow[], dir: PairDi
     byId.set(r.id, prev ? { ...r, createdAt: prev.createdAt } : r);
   }
   const groups = groupPairRows([...byId.values()], dir).slice(0, primaries);
+  // 件数を削るのは今回の行がある主だけ。ほかの主は前に探索したときの件数のまま（L を下げて再開すると、探索済みで
+  // 探索し直されないマップまで削られていた。再見直し R11、2026-12-11 ユーザー確定）
+  const touched = new Set(fresh.map((r) => primaryOf(r, dir)));
   const keep: PairRow[] = [];
-  for (const g of groups) keep.push(...g.rows.slice(0, perPrimary));
+  for (const g of groups) keep.push(...(touched.has(g.primary) ? g.rows.slice(0, perPrimary) : g.rows));
   const keepIds = new Set(keep.map((r) => r.id));
   const dropIds = existing.map((r) => r.id).filter((id) => !keepIds.has(id));
   return { keep, dropIds };
