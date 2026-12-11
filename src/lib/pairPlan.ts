@@ -217,12 +217,10 @@ function planSetupToMap(a: PairPlanInput): PairPlan {
   const settings = setupSettingsOf(src);
   const result = buildSetupFromSeed(src.input);
   const rawSetupScores = scoreSetupFactions(result, a.evalWeights);
-  // 人数/拡張が一致するマップだけを対象にする。
+  // 人数/拡張が合うマップだけを対象にする（両方を探索・連続探索と同じ照合。再見直し R2）
   const cands = a.selectableMaps.filter((c) => {
     const tid = a.templateIdBySearchKey[c.searchKey] ?? "";
-    if (!tid) return false;
-    const s = deriveSetupSettings(tid);
-    return s.lf === settings.lf && (s.lf ? s.players === settings.players : true);
+    return !!tid && setupFitsTemplate(tid, settings);
   });
   const scored: Array<{ c: PersistedCandidate; score: number; top: MapTop; setupScores: FactionScores }> = [];
   let anyTotalBasis = false;

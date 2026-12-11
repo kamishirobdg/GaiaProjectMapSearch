@@ -112,6 +112,26 @@ describe("pairPlan（段階 2: 基準 1・2 は合計 T_f で測る）", () => {
   });
 });
 
+describe("セットアップ → マップの提案も盤面を setupFitsTemplate で照合する（再見直し R2）", () => {
+  const planWith = (input: SavedSetup["input"], tmap: Record<string, string>) => {
+    const src = { ...savedSetup("21"), input };
+    const maps = Object.keys(tmap).map((k) => ({ ...mapWith(`m_${k}`, {}), searchKey: k }));
+    return planPair({ ...base, templateIdBySearchKey: tmap, pairDir: "setupToMap", setupSource: "saved", criterion: "neutralBalance", pairMapId: "", pairSetupId: src.id, selectableMaps: maps, selectableSetups: [src] });
+  };
+  it("基本版 4 人のセットアップに 3 人の縮小盤を出さない", () => {
+    const plan = planWith({ seed: "21", playerCount: 4, mode: "base" }, { a: "base_3p_9", b: "base_34p" });
+    expect(plan.ok).toBe(true);
+    if (!plan.ok) return;
+    expect(plan.options.map((o) => o.mapId)).toEqual(["m_b"]);
+  });
+  it("LF 2 人のセットアップは 3 人用の LF 盤と組める", () => {
+    const plan = planWith({ seed: "21", playerCount: 2, mode: "lostFleet" }, { a: "3p_lostFleet", b: "4p_lostFleet" });
+    expect(plan.ok).toBe(true);
+    if (!plan.ok) return;
+    expect(plan.options.map((o) => o.mapId)).toEqual(["m_a"]);
+  });
+});
+
 describe("setupFitsTemplate（セットアップの人数・拡張と盤面の照合。見直し P3 / P11）", () => {
   it("LF は 2・3 人が 3p、4 人が 4p。基本版のセットアップは LF の盤面に合わない", () => {
     expect(setupFitsTemplate("3p_lostFleet", { players: 3, lf: true })).toBe(true);
