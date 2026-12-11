@@ -249,7 +249,7 @@ const DEFAULT_CONDITIONS = {
   // 「色の評価値の振れ幅（同）67」。優遇項の振れ幅は wColorPref × pref × 67 なので、
   // 3 のままだと pref=2 で偏り項の0.2倍しか効かず、実用域が10〜20になっていた。
   // 25 にすると pref=1 でほぼ互角、2 で優遇が主導、5 で実質その色だけで決まる
-  // ―― 入力欄の目盛りと体感が一致する（helpText.ts の colorPreference / wColorPref の文言はこの実測に基づく）。
+  // ―― 入力欄の目盛りと体感が一致する（helpText.ts の種族優遇の文言はこの実測に基づく）。
   // eval_v9（2026-10-17）からは掛け先が種族ごとの値（wFactionPref）。係数は据え置き。2026-10-22 に再測
   // （_probe_faction_pref.ts MODE=map SHAPE=linear: 優遇 1 で優遇種族の上位 K 入り 34% → 63%、偏り項の幅の 15%）。
   // eval_v10（2026-10-27 ユーザー指示「優遇の意味をそろえる」）から Pair / Setup と同じ「上位 K（人数＋2、種族で数える）に

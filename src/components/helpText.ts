@@ -17,7 +17,7 @@ const ENTRIES = {
       title: "評価（種族別）",
       what:
         "表示中のセットアップを種族ごとに採点する。8 カテゴリ（標準技術・上級技術・追加上級・ブースター・ラウンド得点・最終得点・同盟・LF 船）の" +
-        "タイルごとの値に評価指数（係数）を掛けて合計し、最後に 28 で割る（種族あたり 100 前後）。",
+        "タイルごとの値に評価指数（係数）を掛けて合計し、最後に 28 で割る（種族あたり 130〜190 程度）。",
       why:
         "値はすべて VP 換算（「そのタイルを適切なタイミングで取れたら何点分か」）で、正本は data/weights の CSV（2026-09-19 に全表の入力が一巡）。" +
         "行の背景は母星色。列は係数を掛けた後の値で、列の合計が総合。",
@@ -27,7 +27,7 @@ const ENTRIES = {
       title: "Evaluation (by faction)",
       what:
         "Scores the displayed setup per faction. Tile values in 8 categories (standard tech, advanced tech, extra advanced, boosters, round scoring, final scoring, federation, LF ships) " +
-        "are multiplied by the category weights, summed, and divided by 28 (about 100 per faction).",
+        "are multiplied by the category weights, summed, and divided by 28 (about 130–190 per faction).",
       why:
         "Every value is in VP (what the tile is worth if taken at the right time); the source of truth is the CSV under data/weights (all tables filled by 2026-09-19). " +
         "Row background = home colour. Columns are post-weight values; their sum is the total.",

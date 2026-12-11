@@ -68,7 +68,7 @@ const ja: ManualText = {
             rows: [
               ["検索件数", "30000", "1 回の検索で生成して評価する盤面の数", "制約を通る盤面は数百に 1 つ程度なので、少なすぎると候補が出ません"],
               ["表示件数", "20", "表示する上位の件数", ""],
-              ["保存数", "1000", "条件ごとに残す盤面の数（100〜5000）。検索のたびに積み上がる", "超えた分は下位から整理されます（ピン留めは残る）。保存するのは配置とスコアだけで、内訳は盤面を開いたときに評価し直します"],
+              ["保存数", "1000", "条件ごとに残す盤面の数（100〜5000）。検索のたびに積み上がる", "超えた分は下位から整理されます（ピン留めは残る。使用済みから戻した盤面が圏外になるときは自動でピン留めされます）。保存するのは配置とスコアだけで、内訳は盤面を開いたときに評価し直します"],
               ["検索中は画面を消さない", "オン", "検索中の画面の自動消灯を抑える", "他のアプリに切り替えると検索は止まり、その時点の途中結果が保存されます"],
             ],
           },
@@ -138,12 +138,12 @@ const ja: ManualText = {
             "候補: 「検索」は現在の条件で大量に生成し、基準の良い順に上位 20 件を候補に残します。結果は条件と基準ごとに貯まり、次の検索は前回の上位と合流します。候補一覧には検索の上位と保存した配置が 1 つの表に並びます（ピン留めが先、次に基準値の順）。行をタップすると表示が切り替わります。",
             "候補の行の「保存」で容量の整理から守り、「ピン留め」で Pair の起点にします（未保存の行をピン留めすると自動で保存されます）。「使用済み」にすると一覧から使用済みへ移ります。",
             "詳細: 表示中の配置の種族別の評価表です。",
-            "条件: シードの指定とランダム、保存済み条件、評価指数です。タイルや面の固定 / 除外 / 候補は盤面のタイルをタップして指定します。",
+            "条件: シードの指定とランダム、保存済み条件、評価指数です。タイルや面の固定 / 除外 / 候補は盤面のタイルをタップして指定します。固定が最優先で、ほかの枠と取り合うなどで指定どおりにできない枠は赤い「指定」バッジになります。基本版では LF 専用の指定は使われません（LF に戻すと効きます）。",
           ],
         },
         { h3: "評価（種族別）と評価指数" },
         {
-          p: "各タイルを「その種族がちょうど良いときに取れたら何点分か」で数え、カテゴリごとの評価指数を掛けて合計します（種族あたり 100 前後）。",
+          p: "各タイルを「その種族がちょうど良いときに取れたら何点分か」で数え、カテゴリごとの評価指数を掛けて合計します（種族あたり 130〜190 程度）。",
         },
         {
           table: {
@@ -266,7 +266,7 @@ const en: ManualText = {
             rows: [
               ["Trials", "30000", "Boards generated and evaluated per run", "Only about one board in several hundred passes the constraints, so too few trials yield no results"],
               ["Top K", "20", "How many top results are shown", ""],
-              ["Stored", "1000", "Boards kept per condition (100–5000); each search merges into it", "Lower results beyond it are trimmed (pinned ones stay). Only placement and score are stored; the breakdown is re-evaluated when a board is opened"],
+              ["Stored", "1000", "Boards kept per condition (100–5000); each search merges into it", "Lower results beyond it are trimmed (pinned ones stay; a used board restored beyond it is pinned automatically). Only placement and score are stored; the breakdown is re-evaluated when a board is opened"],
               ["Keep screen on", "On", "Prevents the screen from turning off during a search", "Switching to another app pauses the search; partial results are saved at that moment"],
             ],
           },
@@ -334,11 +334,11 @@ const en: ManualText = {
             "Candidates: Search generates many layouts under the current conditions and keeps the best 20 as candidates; results are stored per condition and criterion and the next search merges with them. The candidate table lists search results and saved layouts together (pinned first, then by score). Tap a row to show it.",
             "Save a row to protect it from trimming, Pin it to use it on Pair (pinning an unsaved row saves it), and mark it Used to move it to the used view.",
             "Detail: the per-faction evaluation table of the displayed layout.",
-            "Conditions: seed and random, saved conditions, and the weights. Fix / exclude / shortlist tiles and faces by tapping them on the board.",
+            "Conditions: seed and random, saved conditions, and the weights. Fix / exclude / shortlist tiles and faces by tapping them on the board. Fixes take priority; a slot whose rule cannot be met (e.g. it competes with another slot) gets a red badge. LF-only rules are ignored in the base game (they apply again on LF).",
           ],
         },
         { h3: "Evaluation by faction and weights" },
-        { p: "Each tile is counted as the VP it is worth to that faction when taken at the right time; category weights are applied and summed (about 100 per faction)." },
+        { p: "Each tile is counted as the VP it is worth to that faction when taken at the right time; category weights are applied and summed (about 130–190 per faction)." },
         {
           table: {
             head: ["Category", "Default", "What it counts"],

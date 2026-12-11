@@ -22,7 +22,7 @@
 // 入った未探索のマップだけ探索、の繰り返し（探索済みは gaia_pair_explored_v1）。セットアップ → マップは起点のセットアップを固定して Map を
 // 探索し続け、制約を通った盤面ごとに組の基準値を計算して順位表へ。結果バケツは配置とスコアだけ（persistence.slimEvaluation）、容量 1000。
 // v2.3（2026-10-17 ユーザー確定「推奨」）: 候補一覧は「主」（マップ → セットアップならマップ、セットアップ → マップならセットアップ）ごとに
-// 1 行（最良の相手）、詳細で別の相手を選べる。順位表は向きごと・主ごとに上位 10 組・主 50 件で IndexedDB（pairRanking.ts、保存した組も）。
+// 1 行（最良の相手）、詳細で別の相手を選べる。順位表は向きごと・主ごとに上位 10 組（v2.9.0 からマップ → セットアップは上位 L 組）・主 50 件で IndexedDB（pairRanking.ts、保存した組も）。
 // プレイ済み: 詳細の「プレイ済みにする」でマップは結果バケツの使用済み（＋ pair_maps の印）、セットアップは Setup の候補の使用済みにし、
 // Pair の選択肢・一覧・提案・連続探索から除く（「プレイ済みも表示」で見られる。戻すのは Map / Setup タブの使用済み一覧）。
 
@@ -241,7 +241,7 @@ const UI = {
     kindRanked: "連続",
     rankedRowTip: (round: number) => `連続で探索の順位表（${round} 周目に発見）`,
     rankingClear: (n: number) => `順位表を消す（${n} 組）`,
-    rankingNote: "連続で探索の順位表（条件ごとに主 50 件まで、主ごとに上位 L 組）。一覧の順位と基準値はいまの基準・評価指数・合算比で採点し直した値",
+    rankingNote: "連続で探索の順位表（条件ごとに主 50 件まで、主ごとに上位 L 組。セットアップ → マップは 10 組）。一覧の順位と基準値はいまの基準・評価指数・合算比で採点し直した値",
     perMapLabel: "連続で探索: 1 マップあたりの Setup 件数",
     perMapNote: "Map の候補の上位 K 枚それぞれに対して探索する件数（既定 100000、1000〜1000000）。探索済みの件数はマップごとに記録し、足りないぶんだけ探索する。0.5ms/件 なので 10 万件 ≒ 50 秒 / マップ",
     contBusyHint: "連続で探索の実行中",
@@ -361,7 +361,7 @@ const UI = {
     kindRanked: "ranked",
     rankedRowTip: (round: number) => `Continuous-search ranking (found in round ${round})`,
     rankingClear: (n: number) => `Clear ranking (${n} pairs)`,
-    rankingNote: "Continuous-search ranking (per condition, up to 50 primaries and the top L pairs each). List rank and scores are recomputed with the current criterion, weights and blend",
+    rankingNote: "Continuous-search ranking (per condition, up to 50 primaries and the top L pairs each; 10 for Setup → Map). List rank and scores are recomputed with the current criterion, weights and blend",
     perMapLabel: "Continuous: setups per map",
     perMapNote: "Trials per map for each of the top K Map candidates (default 100000, 1000–1000000). Explored counts are kept per map and only the shortfall is searched. 0.5 ms each, so 100k ≈ 50 s per map",
     contBusyHint: "Continuous search is running",

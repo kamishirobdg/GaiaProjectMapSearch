@@ -89,7 +89,7 @@ export const UI_TEXT = {
     tileSchematic: "Number + rotation",
     resetConditions: "Start fresh (defaults)",
     resetConditionsTip:
-      "Reset every search condition to its default. Saved conditions are auto-applied on launch, so use this to pick up new defaults. Saved maps and conditions are NOT deleted; players/expansion are left alone.",
+      "Reset every search condition to its default. Saved conditions for the same players / expansion / board are auto-applied on launch, so use this to pick up new defaults. Saved maps and conditions are NOT deleted; players/expansion are left alone.",
     confirmResetConditions: "Reset all search conditions to their defaults?",
     savedConditionsShow: "Show",
     savedConditionsHide: "Hide",
@@ -301,7 +301,7 @@ scoutCoreAttribBest: "ScoutCore attribution: best",
     tileSchematic: "番号＋向き",
     resetConditions: "既定値で新規",
     resetConditionsTip:
-      "検索条件をすべて既定値に戻します。保存済み条件は起動時に自動適用されるため、既定値を変更したときはここから始めてください。保存済みのマップや条件は消えません。人数・拡張はそのままです。",
+      "検索条件をすべて既定値に戻します。同じ人数・拡張・盤面の保存済み条件は起動時に自動適用されるため、既定値を変更したときはここから始めてください。保存済みのマップや条件は消えません。人数・拡張はそのままです。",
     confirmResetConditions: "検索条件をすべて既定値に戻します。よろしいですか？",
     savedConditionsShow: "表示",
     savedConditionsHide: "非表示",
