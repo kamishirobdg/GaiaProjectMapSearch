@@ -338,17 +338,47 @@ export function normalizePairConditionKey(key: string): string {
   return key;
 }
 
-/** 保存した組と Pair の条件プロファイルの鍵を normalizePairConditionKey で揃える（起動時。移すものが無ければ何もしない） */
+/**
+ * 保存した組の鍵: normalizePairConditionKey に加えて、人数・拡張を組の中身（行の players / lf）に揃える
+ * （共通バーの値で鍵を作っていたため、行と食い違う条件に入っていた。再見直し R9）。JSON でない旧形式の鍵はそのまま。
+ */
+export function savedPairKeyOf(r: { conditionKey: string; players: number; lf: boolean }): string {
+  const key = normalizePairConditionKey(r.conditionKey);
+  try {
+    const p = JSON.parse(key) as Record<string, unknown> | null;
+    if (p && typeof p === "object" && !Array.isArray(p) && "players" in p && "lf" in p && (p.players !== r.players || p.lf !== r.lf)) {
+      return stableStringify({ ...p, players: r.players, lf: r.lf });
+    }
+  } catch {
+    // 古い形式の鍵はそのまま
+  }
+  return key;
+}
+
+/**
+ * 保存した組と Pair の条件プロファイルの鍵を揃える（起動時。移すものが無ければ何もしない）。
+ * 保存した組は savedPairKeyOf、条件プロファイルは normalizePairConditionKey（P8）で移したうえで、保存した組が移った先に
+ * プロファイルが無ければ作り（移し元が空になったなら名前を引き継ぐ）、空になった移し元は消す（R9）。
+ */
 export async function migratePairConditionKeys(): Promise<void> {
   try {
     const db = await openDb();
     const saved = await idbGetAllFromStore<PairSavedRow>(db, STORE_PAIR_SAVED);
-    const movedSaved = saved.filter((r) => normalizePairConditionKey(r.conditionKey) !== r.conditionKey).map((r) => ({ ...r, conditionKey: normalizePairConditionKey(r.conditionKey) }));
+    /** 移し元（P8 で揃えた鍵）→ 移し先 */
+    const moves = new Map<string, Set<string>>();
+    const movedSaved: PairSavedRow[] = [];
+    for (const r of saved) {
+      const to = savedPairKeyOf(r);
+      if (to === r.conditionKey) continue;
+      movedSaved.push({ ...r, conditionKey: to });
+      const from = normalizePairConditionKey(r.conditionKey);
+      if (from !== to) (moves.get(from) ?? moves.set(from, new Set()).get(from)!).add(to);
+    }
     if (movedSaved.length > 0) await idbPutAll(db, STORE_PAIR_SAVED, movedSaved);
-    type Profile = { key: string; name?: string | null; params: Record<string, unknown> | null; createdAt?: number; updatedAt: number };
+    type Profile = { key: string; name?: string | null; params: Record<string, unknown> | null; resultCount?: number; createdAt?: number; updatedAt: number };
     const profiles = await idbGetAllFromStore<Profile>(db, STORE_LIST_PROFILES);
     const stale = profiles.filter((p) => normalizePairConditionKey(p.key) !== p.key);
-    if (stale.length === 0) return;
+    if (stale.length === 0 && moves.size === 0) return;
     const byKey = new Map(profiles.filter((p) => !stale.includes(p)).map((p) => [p.key, p]));
     for (const p of stale.slice().sort((a, b) => a.updatedAt - b.updatedAt)) {
       const key = normalizePairConditionKey(p.key);
@@ -359,8 +389,33 @@ export async function migratePairConditionKeys(): Promise<void> {
       const createdAt = Math.min(prev?.createdAt ?? Infinity, p.createdAt ?? Infinity);
       byKey.set(key, { ...(prev ?? {}), ...p, key, params, name, ...(Number.isFinite(createdAt) ? { createdAt } : {}) });
     }
-    await idbDeleteByIds(db, STORE_LIST_PROFILES, stale.map((p) => p.key));
-    await idbPutAll(db, STORE_LIST_PROFILES, [...byKey.values()].filter((p) => stale.some((s) => normalizePairConditionKey(s.key) === p.key)));
+    // R9: 保存した組が移った先のプロファイル
+    const finalCount = new Map<string, number>();
+    for (const r of saved) {
+      const k = savedPairKeyOf(r);
+      finalCount.set(k, (finalCount.get(k) ?? 0) + 1);
+    }
+    const removed = new Set<string>();
+    const now = Date.now();
+    for (const [from, tos] of moves) {
+      const src = byKey.get(from);
+      const emptied = !finalCount.has(from);
+      for (const to of tos) {
+        if (byKey.has(to)) continue;
+        let params: Record<string, unknown> | null = null;
+        try {
+          params = JSON.parse(to);
+        } catch {}
+        byKey.set(to, { key: to, name: emptied ? (src?.name ?? null) : null, params, resultCount: finalCount.get(to) ?? 0, createdAt: src?.createdAt ?? now, updatedAt: now });
+      }
+      if (src && emptied) {
+        byKey.delete(from);
+        removed.add(from);
+      } else if (src) byKey.set(from, { ...src, resultCount: finalCount.get(from) ?? 0 });
+    }
+    const touched = new Set<string>([...stale.map((s) => normalizePairConditionKey(s.key)), ...[...moves.entries()].flatMap(([f, ts]) => [f, ...ts])]);
+    await idbDeleteByIds(db, STORE_LIST_PROFILES, [...stale.map((p) => p.key), ...removed]);
+    await idbPutAll(db, STORE_LIST_PROFILES, [...byKey.values()].filter((p) => touched.has(p.key)));
   } catch {
     // DB が使えないときは次回
   }

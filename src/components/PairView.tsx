@@ -558,10 +558,27 @@ export default function PairView() {
     }
   }, []);
 
+  /**
+   * 順位表の鍵: 人数・拡張・基準・評価指数・探索の向き（向きごとに別の順位表。v2.3.0）。
+   * 人数・拡張は連続探索が実際に使うもの（マップ → セットアップは探索プロファイルの Setup の条件、セットアップ → マップは起点の
+   * セットアップ）。共通バーの値で作ると、別人数の組が同じ順位表に混ざっていた（見直し P4）。どちらも無いときは共通バー。
+   * Pair の条件（保存した組のバケツ）の人数・拡張も同じ値（再見直し R9）。
+   */
+  const rankSettings = React.useMemo<{ players: number; lf: boolean }>(() => {
+    if (pairDir === "setupToMap") {
+      const fixed = allSetups.find((r) => r.id === pairSetupId);
+      if (fixed) return setupSettingsOf(fixed);
+    } else {
+      const base = (activeSearchProfile?.setup?.params as { setup?: { playerCount?: number; mode?: string } } | null | undefined)?.setup ?? null;
+      if (base) return { players: Number(base.playerCount ?? 4), lf: base.mode === "lostFleet" };
+    }
+    return { players, lf: expansion === "lostFleet" };
+  }, [pairDir, allSetups, pairSetupId, activeSearchProfile, players, expansion]);
   const conditionParams = React.useMemo(
     // セットアップ → マップは「セットアップの探し方」を使わないので鍵に入れない（見直し P8。既存の鍵は migratePairConditionKeys で移す）
-    () => ({ players, lf: expansion === "lostFleet", pairDir, ...(pairDir === "mapToSetup" ? { setupSource } : {}), criterion, evalWeights }),
-    [players, expansion, pairDir, setupSource, criterion, evalWeights]
+    // 人数・拡張は探索が実際に使う値（rankSettings。共通バーとは限らない。再見直し R9）
+    () => ({ players: rankSettings.players, lf: rankSettings.lf, pairDir, ...(pairDir === "mapToSetup" ? { setupSource } : {}), criterion, evalWeights }),
+    [rankSettings, pairDir, setupSource, criterion, evalWeights]
   );
   const conditionKey = React.useMemo(() => conditionKeyOf(conditionParams), [conditionParams]);
   const [profiles, setProfiles] = React.useState<Array<ConditionProfile<typeof conditionParams>>>([]);
@@ -600,6 +617,15 @@ export default function PairView() {
         try { localStorage.setItem(LS_CRITERION, q.criterion); } catch {}
       }
       setAllEvalWeights({ ...DEFAULT_SETUP_WEIGHTS, ...((q.evalWeights ?? {}) as SetupWeights) });
+      // 人数・拡張は共通バーへ（探索プロファイルの Setup の条件・起点のセットアップがあるときはそちらが優先。再見直し R9）
+      if (typeof q.players === "number" && typeof q.lf === "boolean") {
+        const e: Expansion = q.lf ? "lostFleet" : "base";
+        const np = q.lf ? Math.max(2, q.players) : q.players;
+        setPlayers(np);
+        setExpansion(e);
+        writeSharedPlayers(np);
+        writeSharedExpansion(e);
+      }
       clearPair();
     },
     [setAllEvalWeights, clearPair]
@@ -797,21 +823,6 @@ export default function PairView() {
     return [...pins, ...src.filter((r) => !seen.has(r.id))];
   }, [allSetups, showPlayed]);
 
-  /**
-   * 順位表の鍵: 人数・拡張・基準・評価指数・探索の向き（向きごとに別の順位表。v2.3.0）。
-   * 人数・拡張は連続探索が実際に使うもの（マップ → セットアップは探索プロファイルの Setup の条件、セットアップ → マップは起点の
-   * セットアップ）。共通バーの値で作ると、別人数の組が同じ順位表に混ざっていた（見直し P4）。どちらも無いときは共通バー。
-   */
-  const rankSettings = React.useMemo<{ players: number; lf: boolean }>(() => {
-    if (pairDir === "setupToMap") {
-      const fixed = selectableSetups.find((r) => r.id === pairSetupId);
-      if (fixed) return setupSettingsOf(fixed);
-    } else {
-      const base = (activeSearchProfile?.setup?.params as { setup?: { playerCount?: number; mode?: string } } | null | undefined)?.setup ?? null;
-      if (base) return { players: Number(base.playerCount ?? 4), lf: base.mode === "lostFleet" };
-    }
-    return { players, lf: expansion === "lostFleet" };
-  }, [pairDir, selectableSetups, pairSetupId, activeSearchProfile, players, expansion]);
   const rankingKey = React.useMemo(
     () =>
       pairRankKeyOf({
@@ -1099,9 +1110,12 @@ export default function PairView() {
   const handleSaveRow = React.useCallback(
     (r: PairRow) => {
       const map = mapRowOfPairRow(r);
+      // 保存先は組の中身（セットアップ）の人数・拡張で決める（共通バーの値で決めると、行と食い違う条件に入っていた。再見直し R9）
+      const params = { ...conditionParams, players: r.players, lf: r.lf };
+      const key = conditionKeyOf(params);
       const row: PairSavedRow = {
         id: `${map?.key ?? "m"}|${r.seed}|${Date.now()}`,
-        conditionKey,
+        conditionKey: key,
         mapKey: map?.key ?? "",
         ...(map?.searchKey ? { mapSearchKey: map.searchKey } : {}),
         seed: r.seed,
@@ -1111,9 +1125,13 @@ export default function PairView() {
         lf: r.lf,
         createdAt: Date.now(),
       };
-      void addPairSaved(row, map).then(reloadPairData);
+      // いまの条件と違う保存先なら、条件の一覧から辿れるように条件プロファイルも作る（いまの条件の分は件数の追従 effect が作る）
+      const count = pairData.saved.filter((p) => p.conditionKey === key).length + 1;
+      void addPairSaved(row, map)
+        .then(() => (key !== conditionKey ? upsertConditionProfile(STORE_LIST_PROFILES, params, { resultCount: count }).then(refreshProfiles) : undefined))
+        .then(reloadPairData);
     },
-    [conditionKey, criterion, mapRowOfPairRow, reloadPairData]
+    [conditionKey, conditionParams, criterion, mapRowOfPairRow, reloadPairData, pairData.saved, refreshProfiles]
   );
   const handleDeleteSaved = React.useCallback(
     (id: string) => {

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { groupPairRows, mergePairRows, normalizePairConditionKey, pairMapKey, pairRankKeyOf, pairRowId, primaryOf, unexploredOf, type PairRow } from "./pairRanking";
+import { stableStringify } from "@/app/board/persistence";
+import { groupPairRows, mergePairRows, normalizePairConditionKey, savedPairKeyOf, pairMapKey, pairRankKeyOf, pairRowId, primaryOf, unexploredOf, type PairRow } from "./pairRanking";
 import { DEFAULT_SETUP_WEIGHTS } from "@/gaia/eval/setupWeights";
 
 function row(mapHash: string, seed: string, score: number, extra: Partial<PairRow> = {}): PairRow {
@@ -82,5 +83,19 @@ describe("normalizePairConditionKey（セットアップ → マップの鍵か�
     const m = JSON.stringify({ pairDir: "mapToSetup", setupSource: "saved" });
     expect(normalizePairConditionKey(m)).toBe(m);
     expect(normalizePairConditionKey("legacy")).toBe("legacy");
+  });
+});
+
+describe("savedPairKeyOf（保存した組の鍵の人数・拡張は組の中身に揃える。再見直し R9）", () => {
+  const key = (o: Record<string, unknown>) => stableStringify(o);
+  it("鍵の人数・拡張が行と違えば行の値に、同じならそのまま。setupSource の省略（P8）も掛かる。冪等", () => {
+    const k = key({ criterion: "topBalance", lf: false, pairDir: "mapToSetup", players: 4, setupSource: "random" });
+    expect(savedPairKeyOf({ conditionKey: k, players: 4, lf: false })).toBe(k);
+    const moved = savedPairKeyOf({ conditionKey: k, players: 3, lf: true });
+    expect(moved).toBe(key({ criterion: "topBalance", lf: true, pairDir: "mapToSetup", players: 3, setupSource: "random" }));
+    expect(savedPairKeyOf({ conditionKey: moved, players: 3, lf: true })).toBe(moved);
+    const s2m = key({ criterion: "topBalance", lf: true, pairDir: "setupToMap", players: 4, setupSource: "saved" });
+    expect(savedPairKeyOf({ conditionKey: s2m, players: 2, lf: true })).toBe(key({ criterion: "topBalance", lf: true, pairDir: "setupToMap", players: 2 }));
+    expect(savedPairKeyOf({ conditionKey: "legacy", players: 3, lf: true })).toBe("legacy");
   });
 });
