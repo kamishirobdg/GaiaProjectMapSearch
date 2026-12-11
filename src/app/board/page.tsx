@@ -522,6 +522,8 @@ React.useEffect(() => {
     } catch {}
   }, []);
   const [savedProfiles, setSavedProfiles] = React.useState<PersistedProfile[]>([]);
+  /** 保存済み条件を一度でも読み終えたか（0 件でも起動時の自動適用を済ませるため。再見直し R15） */
+  const [profilesLoaded, setProfilesLoaded] = React.useState(false);
 
   // Saved-conditions UI
   const [profileQuery, setProfileQuery] = React.useState("");
@@ -752,6 +754,8 @@ React.useEffect(() => {
       used: usedKey === 1,
       usedKey: usedKey === 1 ? 1 : 0,
       usedAt: row.usedAt ? Number(row.usedAt) : undefined,
+      // ピン留めも引き継ぐ（置換の取り込みで圏外のピンが消えないように。再見直し R4）
+      ...(row.pinned ? { pinned: true, ...(row.pinnedAt ? { pinnedAt: Number(row.pinnedAt) } : {}) } : {}),
       createdAt: Number(row.createdAt ?? now),
       updatedAt: Number(row.updatedAt ?? now),
     } as any;
@@ -1209,6 +1213,18 @@ return (savedProfiles ?? []).filter((p) => {
   const [keepTop, setKeepTop] = React.useState(DEFAULT_CONDITIONS.keepTop);
   /** 結果バケツの容量（localStorage、既定 1000。v2.2.0） */
   const [mapCapacity, setMapCapacity] = React.useState(MAP_CAPACITY_DEFAULT);
+  /** 保存数の入力中の文字（確定は blur / Enter。打ち替えの途中の値で圏外を削除しないため。再見直し R1） */
+  const [capacityDraft, setCapacityDraft] = React.useState<string | null>(null);
+  const commitCapacity = (raw: string) => {
+    setCapacityDraft(null);
+    const n = Math.floor(Number(raw));
+    if (!raw.trim() || !Number.isFinite(n)) return;
+    const v = Math.max(MAP_CAPACITY_MIN, Math.min(MAP_CAPACITY_MAX, n));
+    setMapCapacity(v);
+    try {
+      localStorage.setItem(LS_MAP_CAPACITY, String(v));
+    } catch {}
+  };
 
   // trials is an execution setting (excluded from searchKeyParams / saved profiles),
   // so it needs its own persistence like seedMode. Read on mount to avoid hydration mismatch.
@@ -1491,7 +1507,7 @@ setSelectedSeedLabel(String(found.seed ?? ""));
   }, []);
 
   const applySavedProfile = React.useCallback(
-    (p: PersistedProfile, opts?: { closePanel?: boolean; keepTemplate?: boolean; importPref?: boolean }) => {
+    (p: PersistedProfile, opts?: { closePanel?: boolean; keepTemplate?: boolean; importPref?: boolean; auto?: boolean }) => {
       const closePanel = opts?.closePanel !== false; // default true
       const keepTemplate = opts?.keepTemplate === true; // default false
       const params = (p.params ?? null) as any;
@@ -1503,6 +1519,8 @@ setSelectedSeedLabel(String(found.seed ?? ""));
       // keepTemplate: URL の ?t= で開かれたときは、そちらを優先してテンプレ
       // （which / 人数 / 拡張）を触らない。条件そのものは通常どおり復元する。
       const tmpl = keepTemplate ? "" : tid;
+      // テンプレートが変わるなら、共有リンクの盤面・一覧・選択を初期化する（人数の切替と同じ。再見直し R6）
+      if (tmpl && tmpl !== templateIdRef.current) resetResultsForTemplateChange();
 
       // Keep the shared players/expansion selection in sync with the profile's
       // template (Lost Fleet 3p/4p, or base_34p which is shared by 3/4 players).
@@ -1609,13 +1627,16 @@ try {
         setKeepTop(Math.floor(p.lastTopK));
       }
 
-      try {
-        localStorage.setItem(LAST_APPLIED_SEARCHKEY, String(p.searchKey));
-      } catch {}
+      // 起動時の自動適用（effect）では書かない（localStorage の規律。別テンプレートで開いたときに前回の条件を上書きしていた。再見直し R7）
+      if (!opts?.auto) {
+        try {
+          localStorage.setItem(LAST_APPLIED_SEARCHKEY, String(p.searchKey));
+        } catch {}
+      }
 
       if (closePanel) setShowSavedConditions(false);
     },
-    [setWhich, setOuterSameColorMax, setCenterMode, setMaxConnectedPlanets, setH5IncludeScouts, setWRimGap, setWScout, setWScoutCore, setScoutRadius, setWFactionPref, setKeepTop, setShowSavedConditions, lang]
+    [setWhich, setOuterSameColorMax, setCenterMode, setMaxConnectedPlanets, setH5IncludeScouts, setWRimGap, setWScout, setWScoutCore, setScoutRadius, setWFactionPref, setKeepTop, setShowSavedConditions, lang, resetResultsForTemplateChange]
   );
 
   // ---------- 探索プロファイルとの接続（段階 1「条件の統一」2026-10-16） ----------
@@ -1711,6 +1732,7 @@ try {
       console.error(e);
       setSavedProfiles([]);
     }
+    setProfilesLoaded(true);
   }, []);
 
   // Condition-identity objects (searchKey / baseKey).
@@ -1802,7 +1824,12 @@ try {
   // Auto-apply saved condition on first load (if any exist).
   React.useEffect(() => {
     if (didAutoApplyRef.current) return;
-    if (!savedProfiles || savedProfiles.length === 0) return;
+    if (!profilesLoaded) return;
+    // 0 件でも済ませる（済ませないと、最初の検索の保存で自動適用が走り、検索中に変えた条件を戻していた。再見直し R15）
+    if (!savedProfiles || savedProfiles.length === 0) {
+      didAutoApplyRef.current = true;
+      return;
+    }
 
     const pickLatest = (arr: PersistedProfile[]) =>
       (arr ?? [])
@@ -1839,8 +1866,8 @@ try {
     didAutoApplyRef.current = true;
     if (!chosen) return;
     // ?t= で開かれたときはテンプレを触らせない（?t= が後勝ちで潰されるのを防ぐ）。
-    applySavedProfile(chosen, { closePanel: false, keepTemplate: !!urlTemplateRef.current });
-  }, [savedProfiles, applySavedProfile, templateId]);
+    applySavedProfile(chosen, { closePanel: false, keepTemplate: !!urlTemplateRef.current, auto: true });
+  }, [savedProfiles, profilesLoaded, applySavedProfile, templateId]);
 
 
   React.useEffect(() => {
@@ -1908,12 +1935,19 @@ try {
         // 結果が 0 件の条件はプロファイルを作らない（条件を触るだけで空のプロファイルが増え、件数上限で結果のある条件が
         // 押し出され得た。見直し M7。Pair の条件プロファイルと同じ扱い）。検索で結果が入ると persistResults が登録する
         if (loaded.active.length + loaded.used.length === 0) return;
+        // params とテンプレートは searchKey と組で決まった searchKeyRaw から取る。条件を変えた直後は searchKey（非同期の
+        // ハッシュ）がまだ旧キーなのに searchKeyParams は新しい値で、旧キーのプロファイルに新しい条件を書いていた（再見直し R8）
+        let keyParams: any = null;
+        try {
+          keyParams = searchKeyRaw ? JSON.parse(searchKeyRaw) : null;
+        } catch {}
+        if (!keyParams || (await sha256Hex(searchKeyRaw as string)) !== searchKey) return;
 await upsertProfileToDb(searchKey, {
   algoVersion: SEARCH_ALGO_VERSION,
   evalVersion: EVAL_VERSION,
-  templateId,
+  templateId: String(keyParams.templateId ?? templateId),
   paramsRaw: searchKeyRaw,
-  params: searchKeyParams as any,
+  params: keyParams,
   activeCount: loaded.active.length,
   usedCount: loaded.used.length,
   lastTopK: keepTop,
@@ -2320,6 +2354,12 @@ async function handleGenerateRank() {
     setErrorMsg(null);
     setBusy(true);
     setStoppedAt(null);
+    // 停止の要求を覚えておき、ワーカーが立ち上がった時点（とワーカー失敗でメインスレッドに切り替えた時点）でも止める。
+    // 起動までの 1 フレームの停止ボタン・タブの移動が効かなかった（再見直し R16）
+    let stopRequested = false;
+    stopSearchRef.current = () => {
+      stopRequested = true;
+    };
 
     // keep current persisted lists while searching
     setProgressCurrent(0);
@@ -2416,7 +2456,12 @@ async function handleGenerateRank() {
             setProgressBest(bestScore);
           },
           (stop) => {
-            stopSearchRef.current = stop;
+            stopSearchRef.current = () => {
+              stopRequested = true;
+              stop();
+            };
+            // 起動処理の途中で呼ばれるので、止めるのは次のタスクで
+            if (stopRequested) setTimeout(stop, 0);
           },
           (mode) => setSearchMode(mode),
           (snap) => {
@@ -3408,8 +3453,14 @@ const handleDeleteUsed = React.useCallback(
         await deleteProfileAndAllMapsFromDb(p.searchKey);
       } catch {}
       if (searchKey === p.searchKey) {
+        // 一覧と ref も空にする（消えた盤面が並び続けていた。再見直し R5）
+        activePersistedRef.current = [];
+        usedPersistedRef.current = [];
         setActivePersisted([]);
         setUsedPersisted([]);
+        setActiveResults([]);
+        setUsedResults([]);
+        lastShownResultRef.current = null;
         setSelectedPlacement(null);
         setSelectedSeedLabel(null);
       }
@@ -3731,16 +3782,14 @@ const handleDeleteUsed = React.useCallback(
                 <Help k="capacity" lang={lang} />
                 <input
                   type="number"
-                  value={mapCapacity}
+                  value={capacityDraft ?? mapCapacity}
                   min={MAP_CAPACITY_MIN}
                   max={MAP_CAPACITY_MAX}
                   step={100}
-                  onChange={(e) => {
-                    const v = Math.max(MAP_CAPACITY_MIN, Math.min(MAP_CAPACITY_MAX, Math.floor(Number(e.target.value)) || MAP_CAPACITY_MIN));
-                    setMapCapacity(v);
-                    try {
-                      localStorage.setItem(LS_MAP_CAPACITY, String(v));
-                    } catch {}
+                  onChange={(e) => setCapacityDraft(e.target.value)}
+                  onBlur={(e) => commitCapacity(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") commitCapacity((e.target as HTMLInputElement).value);
                   }}
                   style={{ width: 80 }}
                 />
