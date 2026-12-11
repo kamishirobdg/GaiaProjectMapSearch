@@ -892,6 +892,14 @@ export default function PairView() {
   }, [selectableMaps, selectableSetups, pairMapId, pairSetupId, pairDir, setupSource, criterion, templateIdBySearchKey, clearPair, lang, evalWeights, factionPref, scoreBlend, sharedTopK]);
 
   // ---------- 候補一覧（提案 ＋ 保存した組 ＋ 共有された組） ----------
+  /** 盤面（テンプレート＋配置ハッシュ）から選択肢の候補を引く。同じ条件の候補を優先する */
+  const mapOfPairMap = React.useCallback(
+    (tid: string, hash: string, searchKey: string | undefined): EvaluatedCandidate | null => {
+      const same = selectableMaps.filter((c) => String(c.placementHash ?? "") === hash && (templateIdBySearchKey[c.searchKey] ?? "") === tid);
+      return same.find((c) => c.searchKey === searchKey) ?? same[0] ?? null;
+    },
+    [selectableMaps, templateIdBySearchKey]
+  );
   const baseRows = React.useMemo<PairRow[]>(() => {
     const out: PairRow[] = [];
     const push = (r: PairRow) => {
@@ -944,7 +952,9 @@ export default function PairView() {
       const mr = pairData.maps[r.mapKey];
       const placement = mapPlacements[r.mapKey];
       if (!mr || !placement) continue;
-      const m = selectableMaps.find((c) => String(c.placementHash ?? "") === mr.hash) ?? null;
+      // 順位表の Map の条件は鍵に入っている条件（pair_maps の searchKey は最後に登録した条件で上書きされる。再見直し R13）
+      const sk = activeSearchProfile?.map?.searchKey ?? mr.searchKey;
+      const m = mapOfPairMap(mr.tid, mr.hash, sk);
       push({
         key: `r:${r.id}`,
         kind: "ranked",
@@ -960,14 +970,15 @@ export default function PairView() {
         score: r.score,
         players: r.players,
         lf: r.lf,
-        mapSearchKey: mr.searchKey,
+        mapSearchKey: sk,
         round: r.round,
       });
     }
     for (const p of proposalsHere) {
       const mr = pairData.maps[p.mapKey];
       const placement = (p.mapKey ? mapPlacements[p.mapKey] : null) ?? [];
-      const m = mr ? (selectableMaps.find((c) => String(c.placementHash ?? "") === mr.hash) ?? null) : null;
+      const sk = p.mapSearchKey ?? mr?.searchKey;
+      const m = mr ? mapOfPairMap(mr.tid, mr.hash, sk) : null;
       push({
         key: `s:${p.id}`,
         kind: "saved",
@@ -984,11 +995,11 @@ export default function PairView() {
         players: p.players,
         lf: p.lf,
         savedId: p.id,
-        mapSearchKey: mr?.searchKey,
+        mapSearchKey: sk,
       });
     }
     return out;
-  }, [pairShared, pairOptions, rankingHere, proposalsHere, selectableMaps, templateIdBySearchKey, recSettings, players, expansion, pairData.maps, mapPlacements, isMapPlayed, isSetupPlayed, showPlayed]);
+  }, [pairShared, pairOptions, rankingHere, proposalsHere, selectableMaps, templateIdBySearchKey, recSettings, players, expansion, pairData.maps, mapPlacements, isMapPlayed, isSetupPlayed, showPlayed, activeSearchProfile, mapOfPairMap]);
 
   /**
    * 行のマップの評価（いまのコードの値）。候補にあるマップはその評価（古い結果バケツなら評価し直し済み）、候補に無い盤面
@@ -996,7 +1007,8 @@ export default function PairView() {
    */
   const mapEvalOfRow = React.useCallback(
     (r: PairRow): MapEvaluation | null => {
-      if (r.map) {
+      // 候補の評価を使うのは、組の Map の条件と同じ条件の候補のときだけ（別条件なら配置から評価し直す。再見直し R13）
+      if (r.map && (!r.mapSearchKey || r.map.searchKey === r.mapSearchKey)) {
         const bd = (r.map as any)?.evaluation?.breakdown ?? null;
         if (bd) return { score: Number(r.map.score ?? 0), breakdown: bd, reevaluated: !!(r.map as EvaluatedCandidate).reevaluated, oldVersion: !!(r.map as EvaluatedCandidate).oldVersion };
       }
@@ -1091,6 +1103,7 @@ export default function PairView() {
         id: `${map?.key ?? "m"}|${r.seed}|${Date.now()}`,
         conditionKey,
         mapKey: map?.key ?? "",
+        ...(map?.searchKey ? { mapSearchKey: map.searchKey } : {}),
         seed: r.seed,
         input: r.setupInput,
         criterion: r.criterion ?? criterion,
@@ -1274,7 +1287,13 @@ export default function PairView() {
         } catch {
           // DB が使えないときは今回ぶんだけで組む
         }
-        if (!bothActiveRef.current) return;
+        if (!bothActiveRef.current) {
+          // 止めても Map の結果と Setup の候補は保存済みなので、選択肢は読み直す（再見直し R10）
+          await reloadPools();
+          setTemplateIdBySearchKey((prev) => ({ ...prev, [mapKey]: templateId }));
+          setAllSetups(await listSavedSetups());
+          return;
+        }
         // 3) 上位 K × L の総当たり
         setBothPhase("pair");
         const tmap = { ...templateIdBySearchKey, [mapKey]: templateId };

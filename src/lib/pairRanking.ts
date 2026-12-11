@@ -77,6 +77,8 @@ export type PairSavedRow = {
   /** Pair の条件バケツ（conditionKeyOf(conditionParams)） */
   conditionKey: string;
   mapKey: string;
+  /** 保存した時の Map の条件（盤面の評価に使う。pair_maps の searchKey は上書きされるため。再見直し R13。無ければ pair_maps の値） */
+  mapSearchKey?: string;
   seed: string;
   input: BuildSetupInput;
   criterion: RecommendCriterion;
@@ -340,7 +342,7 @@ export async function migratePairConditionKeys(): Promise<void> {
     const saved = await idbGetAllFromStore<PairSavedRow>(db, STORE_PAIR_SAVED);
     const movedSaved = saved.filter((r) => normalizePairConditionKey(r.conditionKey) !== r.conditionKey).map((r) => ({ ...r, conditionKey: normalizePairConditionKey(r.conditionKey) }));
     if (movedSaved.length > 0) await idbPutAll(db, STORE_PAIR_SAVED, movedSaved);
-    type Profile = { key: string; params: Record<string, unknown> | null; updatedAt: number };
+    type Profile = { key: string; name?: string | null; params: Record<string, unknown> | null; createdAt?: number; updatedAt: number };
     const profiles = await idbGetAllFromStore<Profile>(db, STORE_LIST_PROFILES);
     const stale = profiles.filter((p) => normalizePairConditionKey(p.key) !== p.key);
     if (stale.length === 0) return;
@@ -348,7 +350,11 @@ export async function migratePairConditionKeys(): Promise<void> {
     for (const p of stale.slice().sort((a, b) => a.updatedAt - b.updatedAt)) {
       const key = normalizePairConditionKey(p.key);
       const { setupSource: _drop, ...params } = p.params ?? {}; // eslint-disable-line @typescript-eslint/no-unused-vars
-      byKey.set(key, { ...(byKey.get(key) ?? {}), ...p, key, params });
+      const prev = byKey.get(key);
+      // まとめるとき、名前は付いている方（新しい方を優先）、作成日時は古い方を残す（再見直し R12）
+      const name = p.name || prev?.name || null;
+      const createdAt = Math.min(prev?.createdAt ?? Infinity, p.createdAt ?? Infinity);
+      byKey.set(key, { ...(prev ?? {}), ...p, key, params, name, ...(Number.isFinite(createdAt) ? { createdAt } : {}) });
     }
     await idbDeleteByIds(db, STORE_LIST_PROFILES, stale.map((p) => p.key));
     await idbPutAll(db, STORE_LIST_PROFILES, [...byKey.values()].filter((p) => stale.some((s) => normalizePairConditionKey(s.key) === p.key)));
