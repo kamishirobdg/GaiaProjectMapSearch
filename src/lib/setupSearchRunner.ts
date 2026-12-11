@@ -128,9 +128,21 @@ function runOnMainThread(args: SetupSearchArgs, h: SetupSearchHandlers): Promise
 
 /** ワーカー優先、駄目ならメインスレッド。 */
 export async function runSetupSearch(args: SetupSearchArgs, h: SetupSearchHandlers): Promise<SetupSearchRunResult> {
+  // 停止の要求を覚えておき、ワーカーが失敗してメインスレッドに切り替えたときも止まったまま返す
+  // （停止の直後にワーカーが失敗すると全件やり直していた。再見直し R20）
+  let stopRequested = false;
+  const wrapped: SetupSearchHandlers = {
+    ...h,
+    onStopHandle: (stop) =>
+      h.onStopHandle?.(() => {
+        stopRequested = true;
+        stop();
+      }),
+  };
   try {
-    return await runInWorker(args, h);
+    return await runInWorker(args, wrapped);
   } catch {
-    return runOnMainThread(args, h);
+    if (stopRequested) return { results: [], stopped: true, mode: "main" };
+    return runOnMainThread(args, wrapped);
   }
 }

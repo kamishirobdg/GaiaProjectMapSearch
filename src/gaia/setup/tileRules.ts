@@ -171,6 +171,25 @@ export function solveSlots(arr: string[], specs: readonly SlotSpec[], spareStart
 }
 
 /** そのスロットに指定が1つでも入っているか（UI の鍵マーク用）。 */
+/**
+ * 外から来た値（共有リンク・localStorage）を TileRules に整える。モードだけ検証し、形の合わない枠・値は捨てる
+ * （id は将来増えるのでホワイトリストにしない。知らない id は生成側で「プールに無い」として据え置かれるだけ）。
+ * 形が TileRules でなければ null（再見直し R19。枠の値が null だと描画中に例外で落ちていた）。
+ */
+export function sanitizeTileRules(raw: unknown): TileRules | null {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const out: TileRules = {};
+  for (const [slotId, slot] of Object.entries(raw as Record<string, unknown>)) {
+    if (!slot || typeof slot !== "object" || Array.isArray(slot)) continue;
+    const picked: Record<string, TileRuleMode> = {};
+    for (const [tileId, mode] of Object.entries(slot as Record<string, unknown>)) {
+      if (mode === "fix" || mode === "exclude" || mode === "candidate") picked[tileId] = mode;
+    }
+    if (Object.keys(picked).length > 0) out[slotId] = picked;
+  }
+  return out;
+}
+
 export function hasRule(rules: TileRules | undefined, slotId: string): boolean {
   const r = rules?.[slotId];
   return !!r && Object.keys(r).length > 0;
@@ -218,17 +237,24 @@ export function isLfOnlySlot(slotId: string): boolean {
 }
 
 /**
- * 基本版の生成・検索キーに使う指定（見直し S8）。LF 専用の枠・LF 専用のタイルの指定を外す。ただし既定の指定
- * （defaults と同じもの）は残す（既定のままの条件が基本版でも「既定」と同じキーになるように）。LF ならそのまま。
+ * 基本版の生成・検索キーに使う指定（見直し S8）。LF 専用の枠・LF 専用のタイルは画面の指定を見ず、既定の指定
+ * （defaults）をそのまま入れる（LF で既定を外したり変えたりしても、基本版のキーは既定のまま。再見直し R3）。
+ * それ以外は画面の指定。指定が空（指定なし）なら空のまま（指定なしの条件のキーを変えないため）。LF ならそのまま。
  * 画面の指定（state）は消さないので、LF に戻せば元どおり効く。
  */
 export function tileRulesForMode(rules: TileRules, lf: boolean, lfOnlyTiles: ReadonlySet<string>, defaults: TileRules): TileRules {
   if (lf) return rules;
+  if (Object.keys(rules).length === 0) return rules;
+  const isLfEntry = (slotId: string, tileId: string) => isLfOnlySlot(slotId) || lfOnlyTiles.has(tileId);
   const out: TileRules = {};
   for (const [slotId, byTile] of Object.entries(rules)) {
-    for (const [tileId, mode] of Object.entries(byTile)) {
-      const keep = defaults[slotId]?.[tileId] === mode || (!isLfOnlySlot(slotId) && !lfOnlyTiles.has(tileId));
-      if (keep) (out[slotId] ??= {})[tileId] = mode;
+    for (const [tileId, mode] of Object.entries(byTile ?? {})) {
+      if (!isLfEntry(slotId, tileId)) (out[slotId] ??= {})[tileId] = mode;
+    }
+  }
+  for (const [slotId, byTile] of Object.entries(defaults)) {
+    for (const [tileId, mode] of Object.entries(byTile ?? {})) {
+      if (isLfEntry(slotId, tileId)) (out[slotId] ??= {})[tileId] = mode;
     }
   }
   return out;

@@ -7,7 +7,7 @@
 // （受け手の記憶設定は書き換えない）。
 
 import type { BuildSetupInput } from "@/gaia/setup/buildSetup";
-import type { TileRuleMode, TileRules } from "@/gaia/setup/tileRules";
+import { sanitizeTileRules, type TileRules } from "@/gaia/setup/tileRules";
 import { stableStringify } from "@/app/board/persistence";
 
 export function encodeSetupToken(input: BuildSetupInput): string {
@@ -47,17 +47,7 @@ export function decodeSetupToken(token: string): BuildSetupInput | null {
      * ホワイトリストにしない＝知らない id は生成側で「プールに無い」として
      * 据え置かれるだけで害がない）。
      */
-    const tileRules: TileRules = {};
-    if (raw.tileRules && typeof raw.tileRules === "object" && !Array.isArray(raw.tileRules)) {
-      for (const [slotId, slot] of Object.entries(raw.tileRules as Record<string, unknown>)) {
-        if (!slot || typeof slot !== "object" || Array.isArray(slot)) continue;
-        const picked: Record<string, TileRuleMode> = {};
-        for (const [tileId, mode] of Object.entries(slot as Record<string, unknown>)) {
-          if (mode === "fix" || mode === "exclude" || mode === "candidate") picked[tileId] = mode;
-        }
-        if (Object.keys(picked).length > 0) tileRules[slotId] = picked;
-      }
-    }
+    const tileRules: TileRules = sanitizeTileRules(raw.tileRules) ?? {};
 
     return {
       seed,

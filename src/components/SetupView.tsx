@@ -76,7 +76,7 @@ import {
 import { useSharedTopK } from "@/lib/useSharedTopK";
 import { templateLabel } from "@/gaia/templates/baseVariants";
 import { SETUP_CATALOG } from "@/gaia/setup/data";
-import { countTileRules, hasRule, setTileRule, tileRulesForMode, type TileRuleMode, type TileRules } from "@/gaia/setup/tileRules";
+import { countTileRules, hasRule, sanitizeTileRules, setTileRule, tileRulesForMode, type TileRuleMode, type TileRules } from "@/gaia/setup/tileRules";
 import {
   RESEARCH_TRACK_IDS,
   SHIP_LABEL,
@@ -536,7 +536,7 @@ ${pickLabel ?? ""}` : tooltip}
       {pinned ? (
         <span
           className={unmet ? "setup-pin-badge setup-pin-unmet" : "setup-pin-badge"}
-          title={unmet ? (lang === "ja" ? "他の枠の指定と両立しないため、指定どおりにできません" : "Conflicts with another slot's rule; not satisfied") : pickLabel}
+          title={unmet ? (lang === "ja" ? "指定どおりにできません（他の枠と取り合う、または候補が足りない）" : "Rule can't be satisfied (conflicts with another slot or too few candidates)") : pickLabel}
         >
           指定
         </span>
@@ -831,8 +831,9 @@ export default function SetupView() {
     try {
       const raw = lsGet(LS.tileRules);
       if (raw) {
-        const parsed = JSON.parse(raw);
-        if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) setTileRules(parsed as TileRules);
+        // 形まで検証する（共有リンクと同じ。壊れた値で毎回画面が落ちないように。再見直し R19）
+        const parsed = sanitizeTileRules(JSON.parse(raw));
+        if (parsed) setTileRules(parsed);
       }
     } catch {
       // ignore
@@ -1476,7 +1477,7 @@ export default function SetupView() {
       lf={lf}
       full={full}
       mark={markedTiles.get(id)}
-      pinned={slot ? hasRule(tileRules, slot.slotId) : false}
+      pinned={slot ? hasRule(modeTileRules, slot.slotId) : false}
       unmet={slot ? !!result.unmetRules?.includes(slot.slotId) : false}
       pickLabel={slot ? `${slot.title} — ${pickHint}` : undefined}
       onPick={
@@ -1600,8 +1601,10 @@ export default function SetupView() {
               </div>
               <button
                 onClick={() => {
+                  // 並んでいるタイルだけ外す（基本版で見えない LF 専用の指定は残す。再見直し R17）
+                  const shown = new Set(picker.pool);
                   for (const tid of Object.keys(tileRules[picker.slotId] ?? {})) {
-                    changeTileRule(picker.slotId, tid, null, picker.singleFix);
+                    if (shown.has(tid)) changeTileRule(picker.slotId, tid, null, picker.singleFix);
                   }
                 }}
                 style={{ marginLeft: "auto", fontSize: 11, padding: "3px 8px" }}

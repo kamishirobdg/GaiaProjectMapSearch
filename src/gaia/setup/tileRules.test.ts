@@ -6,7 +6,7 @@
 import { describe, expect, it } from "vitest";
 import { buildSetupFromSeed, defaultAdvancedTileRules, type BuildSetupInput } from "./buildSetup";
 import { RESEARCH_TRACK_IDS } from "./types";
-import { countTileRules, setTileRule, slotConstraint, tileRulesForMode, type TileRules } from "./tileRules";
+import { countTileRules, sanitizeTileRules, setTileRule, slotConstraint, tileRulesForMode, type TileRules } from "./tileRules";
 import { SETUP_CATALOG } from "./data";
 
 const SEEDS = Array.from({ length: 30 }, (_, i) => String(1000 + i * 7));
@@ -275,5 +275,23 @@ describe("tileRulesForMode（基本版では LF 専用の指定を外す。見�
     expect(base["adv:terra"]?.[SETUP_CATALOG.advancedTechLF[0].id]).toBeUndefined();
     // 既定（LF 専用の枠 goldFed:rebellion を含む）は残るので、既定のままの条件は基本版でも既定と同じ
     expect(tileRulesForMode(DEF, false, lfOnly, DEF)).toEqual(DEF);
+  });
+  it("LF 専用の枠で既定を外しても変えても、基本版は既定のまま（再見直し R3）", () => {
+    const [slot, byTile] = Object.entries(DEF).find(([s]) => s.startsWith("goldFed:"))!;
+    const tile = Object.keys(byTile)[0];
+    expect(tileRulesForMode(setTileRule(DEF, slot, tile, null), false, lfOnly, DEF)).toEqual(DEF);
+    expect(tileRulesForMode(setTileRule(DEF, slot, tile, "fix"), false, lfOnly, DEF)).toEqual(DEF);
+    // 指定なし（空）は空のまま
+    expect(tileRulesForMode({}, false, lfOnly, DEF)).toEqual({});
+  });
+});
+
+describe("sanitizeTileRules（共有リンク・localStorage の値を整える。再見直し R19）", () => {
+  it("形の合わない枠・値を捨て、TileRules でなければ null", () => {
+    expect(sanitizeTileRules(null)).toBeNull();
+    expect(sanitizeTileRules([1])).toBeNull();
+    expect(sanitizeTileRules("x")).toBeNull();
+    expect(sanitizeTileRules({ "adv:gaia": null, booster: [1], "std:nav": { TS8: "fix", X: "bogus" }, empty: {} })).toEqual({ "std:nav": { TS8: "fix" } });
+    expect(sanitizeTileRules({})).toEqual({});
   });
 });
